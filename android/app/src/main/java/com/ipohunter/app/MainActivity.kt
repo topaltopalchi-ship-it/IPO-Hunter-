@@ -352,7 +352,7 @@ private fun NumericField(label: String, value: String, onValueChange: (String) -
                     in '٠'..'٩' -> ('0'.code + digit.code - '٠'.code).toChar()
                     else -> digit
                 }
-            }.filter { it.isDigit() })
+            }.filter { it.isDigit() }.joinToString(""))
         },
         label = { Text(label) },
         modifier = Modifier.fillMaxWidth(),
