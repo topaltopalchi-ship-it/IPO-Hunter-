@@ -1,0 +1,14 @@
+.git
+.github
+.pytest_cache
+__pycache__
+*.py[cod]
+*.sqlite3
+data/
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+android/
+tests/
