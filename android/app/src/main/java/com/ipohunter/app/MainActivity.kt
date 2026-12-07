@@ -1,5 +1,7 @@
 package com.ipohunter.app
 
+import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -372,7 +374,8 @@ private fun OrdersScreen(
     refreshKey: Int,
     onDraftDeleted: () -> Unit
 ) {
-    val drafts = remember(database, refreshKey) { database.getRecentDrafts() }
+    val drafts = remember(database, refreshKey) { database.getRecentDrafts(limit = 500) }
+    val context = LocalContext.current
     var pendingDeleteId by remember { mutableStateOf<String?>(null) }
 
     if (pendingDeleteId != null) {
@@ -402,6 +405,14 @@ private fun OrdersScreen(
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("سفارش‌ها", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text("پیش‌نویس‌های ذخیره‌شده فقط روی این گوشی")
+            if (drafts.isNotEmpty()) {
+                Button(
+                    onClick = { shareDrafts(context, drafts) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("خروجی CSV و اشتراک‌گذاری")
+                }
+            }
             if (drafts.isEmpty()) {
                 InfoCard(
                     title = "فهرست پیش‌نویس‌ها خالی است",
@@ -445,6 +456,44 @@ private fun OrdersScreen(
             )
         }
     }
+}
+
+private fun shareDrafts(context: Context, drafts: List<LocalOrderDraft>) {
+    val header = listOf(
+        "نماد", "واحد پول", "بودجه", "قدرت خرید", "قیمت", "تعداد",
+        "مبلغ تخمینی", "زمان ثبت (UTC)", "وضعیت"
+    ).joinToString(",") { csvCell(it) }
+    val rows = drafts.map { draft ->
+        listOf(
+            draft.symbol,
+            draft.currency,
+            draft.budget,
+            draft.buyingPower,
+            draft.limitPrice,
+            draft.quantity,
+            draft.estimatedAmount,
+            Date(draft.createdAt).toInstant().toString(),
+            draft.status
+        ).joinToString(",") { csvCell(it) }
+    }
+    val csv = "\uFEFF" + (listOf(header) + rows).joinToString("\n")
+    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/csv"
+        putExtra(Intent.EXTRA_SUBJECT, "IPO-Hunter - پیش‌نویس سفارش‌ها")
+        putExtra(Intent.EXTRA_TEXT, csv)
+    }
+    context.startActivity(
+        Intent.createChooser(sendIntent, "اشتراک‌گذاری پیش‌نویس‌ها")
+    )
+}
+
+private fun csvCell(value: String): String {
+    val safeValue = if (value.firstOrNull() in listOf('=', '+', '-', '@')) {
+        "'$value"
+    } else {
+        value
+    }
+    return "\"" + safeValue.replace("\"", "\"\"") + "\""
 }
 
 @Composable
