@@ -4,6 +4,7 @@
         android:allowBackup="false"
         android:label="IPO-Hunter"
         android:supportsRtl="true"
+        android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
             android:name=".MainActivity"
