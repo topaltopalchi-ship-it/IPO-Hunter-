@@ -113,13 +113,38 @@ def test_stale_offer_is_blocked_without_persisting_order(tmp_path):
     assert client.get("/v1/orders/stale-offer", headers=headers()).status_code == 404
 
 
-def test_duplicate_intent_id_is_rejected(tmp_path):
+def test_identical_replay_returns_existing_order_without_duplicate(tmp_path):
+    client = make_client(tmp_path)
+    payload = valid_payload()
+    first = client.post("/v1/orders/drafts", json=payload, headers=headers())
+    assert first.status_code == 200
+    assert first.json()["idempotent_replay"] is False
+
+    replay = client.post("/v1/orders/drafts", json=payload, headers=headers())
+    assert replay.status_code == 200
+    assert replay.json()["idempotent_replay"] is True
+    assert replay.json()["order"]["intent_id"] == first.json()["order"]["intent_id"]
+    assert replay.json()["order"]["status"] == "VALIDATED"
+    history = client.get(
+        "/v1/orders/api-ipo1-20261207/history", headers=headers()
+    ).json()["events"]
+    assert [event["to_status"] for event in history] == ["DRAFT", "VALIDATED"]
+
+
+def test_reusing_intent_id_with_different_payload_returns_conflict(tmp_path):
     client = make_client(tmp_path)
     payload = valid_payload()
     assert client.post("/v1/orders/drafts", json=payload, headers=headers()).status_code == 200
-    duplicate = client.post("/v1/orders/drafts", json=payload, headers=headers())
-    assert duplicate.status_code == 422
-    assert "Duplicate" in duplicate.json()["detail"]
+
+    changed = valid_payload()
+    changed["user_capital_limit"] = "450000"
+    response = client.post("/v1/orders/drafts", json=changed, headers=headers())
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "intent_id_conflict"
+    history = client.get(
+        "/v1/orders/api-ipo1-20261207/history", headers=headers()
+    ).json()["events"]
+    assert [event["to_status"] for event in history] == ["DRAFT", "VALIDATED"]
 
 
 def test_currency_mismatch_is_blocked(tmp_path):
