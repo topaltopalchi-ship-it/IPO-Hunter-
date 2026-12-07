@@ -1,3 +1,7 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "ipo-hunter"
 version = "0.1.0"
@@ -20,6 +24,9 @@ all = [
     "pytest>=8.0",
     "httpx>=0.27",
 ]
+
+[tool.setuptools.packages.find]
+include = ["engine*", "simulator*", "server*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
