@@ -19,13 +19,13 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the architecture, safety in
 
 Key implementation files:
 - `engine/ipo.py` — IPO offer model, readiness assessment, and quantity/value calculations.
-- `engine/ipo_data.py` — provenance-aware JSON import and freshness/verification gate.
+- `engine/ipo_data.py` — provenance-aware JSON import and freshness/verification gate.\n- `engine/ipo_analysis.py` — integrated source, currency, capital, buying-power, quantity, and risk readiness analysis.
 - `engine/order_intent.py` — validated order-intent model and in-memory duplicate-intent guard.
 - `engine/order_store.py` — SQLite-backed durable order-intent ledger, lifecycle transitions, and audit history.
 - `engine/clock_sync.py` — conservative offset estimation from externally supplied trusted time samples.
 - `engine/scheduler.py` — read-only schedule gate; it never submits or retries orders.
 - `simulator/paper_trading.py` — in-memory paper-trading simulator; not a broker connection.
-- `docs/IPO_DATA_CONTRACT.md` and `docs/DATA_IMPORT.md` — data requirements and import format.
+- `docs/IPO_DATA_CONTRACT.md` and `docs/DATA_IMPORT.md` — data requirements and import format.\n- `docs/IPO_ANALYSIS.md` — integrated analysis rules, result meanings, and limitations.
 - `docs/PAPER_TRADING.md` — simulator behavior and limitations.
 - `docs/ORDER_LEDGER.md` — durable order-state lifecycle and persistence safety model.
 - `docs/CLOCK_AND_SCHEDULER.md` — clock offset estimation, freshness, uncertainty, and schedule decisions.
