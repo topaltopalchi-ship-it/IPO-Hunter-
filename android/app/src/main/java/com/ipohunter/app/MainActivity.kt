@@ -7,32 +7,37 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import java.math.BigDecimal
+import java.math.BigInteger
+import java.math.RoundingMode
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -58,6 +63,7 @@ private fun CompositionRtl(content: @Composable () -> Unit) {
 private enum class AppTab(val title: String, val marker: String) {
     HOME("خانه", "⌂"),
     OFFERS("عرضه‌ها", "◈"),
+    PLANNER("محاسبه خرید", "٪"),
     ORDERS("سفارش‌ها", "≡"),
     SETTINGS("تنظیمات", "⚙")
 }
@@ -89,6 +95,7 @@ private fun IPOHunterApp() {
             when (AppTab.entries[selectedTab]) {
                 AppTab.HOME -> HomeScreen()
                 AppTab.OFFERS -> OffersScreen()
+                AppTab.PLANNER -> OrderPlannerScreen()
                 AppTab.ORDERS -> OrdersScreen()
                 AppTab.SETTINGS -> SettingsScreen()
             }
@@ -123,11 +130,11 @@ private fun HomeScreen() {
             StatusCard()
             InfoCard(
                 title = "موتور تحلیل",
-                body = "هسته تحلیل و کنترل سرمایه آماده اتصال به اپلیکیشن است."
+                body = "هسته تحلیل عرضه، کنترل سرمایه و بررسی اعتبار داده‌ها در بخش موتور آماده است."
             )
             InfoCard(
                 title = "مدیریت سفارش",
-                body = "در این نسخه فقط پیش‌نویس و وضعیت آزمایشی نمایش داده می‌شود."
+                body = "در این نسخه می‌توانید مقدار خرید را محاسبه کنید؛ سفارش فقط در حالت پیش‌نویس و آزمایشی است."
             )
             InfoCard(
                 title = "اتصال کارگزاری",
@@ -150,7 +157,7 @@ private fun StatusCard() {
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text("وضعیت نسخه", fontWeight = FontWeight.Bold)
-            Text("نمونه اولیه رابط کاربری")
+            Text("نسخه آزمایشی رابط کاربری")
             Text("داده زنده و حساب کارگزاری متصل نیست.")
         }
     }
@@ -176,13 +183,128 @@ private fun OffersScreen() {
             Text("عرضه‌های اولیه", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             InfoCard(
                 title = "هنوز داده‌ای وارد نشده است",
-                body = "در مرحله بعد، دریافت و بررسی اطلاعات رسمی عرضه اولیه به این صفحه متصل می‌شود."
+                body = "اطلاعات عرضه باید از منبع معتبر دریافت و قبل از استفاده بررسی شود."
             )
-            Button(onClick = { }) {
-                Text("ورود اطلاعات عرضه — به‌زودی")
-            }
         }
     }
+}
+
+@Composable
+private fun OrderPlannerScreen() {
+    var budget by remember { mutableStateOf("") }
+    var buyingPower by remember { mutableStateOf("") }
+    var sharePrice by remember { mutableStateOf("") }
+    var maximumQuantity by remember { mutableStateOf("") }
+    var minimumQuantity by remember { mutableStateOf("1") }
+    var currency by remember { mutableStateOf("ریال") }
+
+    val budgetValue = budget.toBigDecimalOrNull()
+    val buyingPowerValue = buyingPower.toBigDecimalOrNull()
+    val priceValue = sharePrice.toBigDecimalOrNull()
+    val maxValue = maximumQuantity.toBigIntegerOrNull()
+    val minValue = minimumQuantity.toBigIntegerOrNull()
+
+    val invalidInput = listOf(budgetValue, buyingPowerValue, priceValue).any { it == null || it <= BigDecimal.ZERO } ||
+        maxValue == null || maxValue <= BigInteger.ZERO ||
+        minValue == null || minValue < BigInteger.ZERO ||
+        (maxValue != null && minValue != null && minValue > maxValue)
+
+    val affordableQuantity = if (!invalidInput) {
+        val available = minOf(budgetValue!!, buyingPowerValue!!)
+        available.divideToIntegralValue(priceValue!!).toBigInteger()
+            .min(maxValue!!)
+    } else {
+        BigInteger.ZERO
+    }
+    val meetsMinimum = !invalidInput && affordableQuantity >= minValue!!
+    val estimatedAmount = if (meetsMinimum) {
+        priceValue!!.multiply(BigDecimal(affordableQuantity))
+    } else {
+        BigDecimal.ZERO
+    }
+
+    PageColumn {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                "محاسبه مقدار خرید",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                "این ابزار فقط مقدار قابل خرید را بر اساس اعداد واردشده محاسبه می‌کند؛ قیمت و سقف عرضه باید از منبع معتبر تأیید شوند."
+            )
+
+            Text("واحد پول", fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = currency == "ریال",
+                    onClick = { currency = "ریال" },
+                    label = { Text("ریال") }
+                )
+                FilterChip(
+                    selected = currency == "تومان",
+                    onClick = { currency = "تومان" },
+                    label = { Text("تومان") }
+                )
+            }
+
+            NumericField("بودجه اختصاص‌یافته ($currency)", budget) { budget = it }
+            NumericField("قدرت خرید فعلی ($currency)", buyingPower) { buyingPower = it }
+            NumericField("قیمت هر سهم ($currency)", sharePrice) { sharePrice = it }
+            NumericField("حداکثر تعداد مجاز سهم", maximumQuantity) { maximumQuantity = it }
+            NumericField("حداقل تعداد سفارش", minimumQuantity) { minimumQuantity = it }
+
+            if (invalidInput) {
+                InfoCard(
+                    title = "اطلاعات ناقص یا نامعتبر",
+                    body = "همه مبالغ و قیمت باید عدد مثبت باشند؛ حداکثر تعداد باید مثبت و حداقل تعداد نباید از حداکثر بیشتر باشد."
+                )
+            } else if (!meetsMinimum) {
+                InfoCard(
+                    title = "بودجه کافی نیست",
+                    body = "با بودجه و قدرت خرید فعلی، تعداد قابل خرید به حداقل تعداد سفارش نمی‌رسد."
+                )
+            } else {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("نتیجه محاسبه", fontWeight = FontWeight.Bold)
+                        Text(
+                            "تعداد قابل خرید: ${affordableQuantity}",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text("مبلغ تقریبی سفارش: ${estimatedAmount.setScale(0, RoundingMode.DOWN).toPlainString()} $currency")
+                        Text("مبنای محاسبه: کمترینِ بودجه و قدرت خرید، با رعایت سقف تعداد عرضه.")
+                    }
+                }
+            }
+
+            InfoCard(
+                title = "محدودیت ایمنی",
+                body = "این صفحه سفارش ارسال نمی‌کند. پیش از هر سفارش، اطلاعات عرضه، واحد پول، محدودیت‌ها و قدرت خرید باید دوباره اعتبارسنجی و سفارش توسط کاربر تأیید شود."
+            )
+        }
+    }
+}
+
+@Composable
+private fun NumericField(label: String, value: String, onValueChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { input -> onValueChange(input.filter { it.isDigit() }) },
+        label = { Text(label) },
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+    )
 }
 
 @Composable
@@ -192,7 +314,7 @@ private fun OrdersScreen() {
             Text("سفارش‌ها", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             InfoCard(
                 title = "فهرست سفارش‌ها خالی است",
-                body = "پیش‌نویس‌های معتبر پس از اتصال امن به سرور در این قسمت نمایش داده خواهند شد."
+                body = "هنوز سفارش واقعی یا پیش‌نویس متصل به حساب کارگزاری در این نسخه وجود ندارد."
             )
         }
     }
@@ -205,11 +327,11 @@ private fun SettingsScreen() {
             Text("تنظیمات", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             InfoCard(
                 title = "امنیت حساب",
-                body = "کلید مشترک سرور نباید داخل فایل APK قرار بگیرد. اتصال واقعی پس از طراحی ورود امن کاربران فعال خواهد شد."
+                body = "کلیدهای دسترسی نباید داخل فایل APK قرار بگیرند. اتصال واقعی پس از طراحی ورود امن فعال خواهد شد."
             )
             InfoCard(
                 title = "نسخه برنامه",
-                body = "0.1.0 — رابط اولیه"
+                body = "0.1.0 — نسخه آزمایشی"
             )
         }
     }
