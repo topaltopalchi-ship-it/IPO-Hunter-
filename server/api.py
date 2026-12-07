@@ -5,7 +5,9 @@ Run locally with:
 """
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+import hashlib
 import hmac
+import json
 import os
 from pathlib import Path
 from typing import Any
@@ -56,6 +58,16 @@ class DraftRequest(BaseModel):
         if not isinstance(value, str) or not value.strip():
             raise ValueError("Monetary values must be decimal strings")
         return value
+
+
+def _request_fingerprint(payload: DraftRequest) -> str:
+    canonical = json.dumps(
+        payload.model_dump(mode="json"),
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def _stored_order_payload(order: Any) -> dict[str, Any]:
@@ -113,6 +125,7 @@ def create_app(
 
     @app.post("/v1/orders/drafts", dependencies=[Depends(require_api_key)])
     def create_order_draft(payload: DraftRequest) -> dict[str, Any]:
+        fingerprint = _request_fingerprint(payload)
         try:
             offer = IPOOfferRecord.from_mapping(payload.offer)
             if not offer.source.reviewer_reference or not offer.source.reviewer_reference.strip():
@@ -154,6 +167,7 @@ def create_app(
                 buying_power=payload.buying_power,
                 ledger=ledger,
                 actor="authenticated-api-client",
+                audit_details={"request_fingerprint": fingerprint},
             )
             return {
                 "analysis": {
@@ -167,10 +181,40 @@ def create_app(
                 },
                 "order": _stored_order_payload(stored),
                 "next_action": "human_review_required",
+                "idempotent_replay": False,
             }
+        except OrderStoreError as exc:
+            existing = ledger.get(payload.intent_id)
+            if existing is not None:
+                events = ledger.history(payload.intent_id)
+                stored_fingerprint = next(
+                    (
+                        event.details.get("request_fingerprint")
+                        for event in reversed(events)
+                        if event.details.get("request_fingerprint")
+                    ),
+                    None,
+                )
+                if stored_fingerprint == fingerprint:
+                    return {
+                        "order": _stored_order_payload(existing),
+                        "next_action": "human_review_required",
+                        "idempotent_replay": True,
+                    }
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "code": "intent_id_conflict",
+                        "message": (
+                            "This intent_id already belongs to a different or "
+                            "legacy request; read its status instead of replacing it."
+                        ),
+                    },
+                ) from exc
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         except HTTPException:
             raise
-        except (ValueError, OrderStoreError) as exc:
+        except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @app.get("/v1/orders/{intent_id}", dependencies=[Depends(require_api_key)])
