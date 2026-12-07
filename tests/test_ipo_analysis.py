@@ -6,7 +6,7 @@ import pytest
 from engine.ipo_analysis import (
     IPOAnalysisStatus, analyze_ipo_offer,
 )
-from engine.ipo_data import CurrencyUnit, IPOImportError, IPOOfferRecord
+from engine.ipo import IPODataError\nfrom engine.ipo_data import CurrencyUnit, IPOOfferRecord
 
 
 NOW = datetime(2026, 12, 7, 9, 0, tzinfo=timezone.utc)
@@ -110,5 +110,5 @@ def test_additional_risk_flag_requires_review():
 
 @pytest.mark.parametrize("value", [Decimal("-1"), Decimal("NaN"), Decimal("Infinity"), 1])
 def test_invalid_money_inputs_are_rejected(value):
-    with pytest.raises(IPOImportError):
+    with pytest.raises(IPODataError):
         analyze(available_capital=value)
