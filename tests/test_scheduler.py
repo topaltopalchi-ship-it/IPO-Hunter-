@@ -52,7 +52,7 @@ def test_clock_uncertainty_above_limit_fails_closed():
 
 
 def test_corrected_time_outside_window_is_blocked():
-    result = evaluate(BASE - timedelta(minutes=2))
+    result = evaluate(BASE, clock=estimate(offset=-timedelta(minutes=2)))
     assert result.decision is ScheduleDecision.OUTSIDE_ALLOWED_WINDOW
 
 
