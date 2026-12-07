@@ -53,11 +53,6 @@ import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
-import java.net.URL
-import javax.net.ssl.HttpsURLConnection
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
