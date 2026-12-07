@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -23,6 +24,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -39,6 +41,9 @@ import androidx.compose.ui.unit.dp
 import java.math.BigDecimal
 import java.math.BigInteger
 import java.math.RoundingMode
+import java.text.DateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 
 class MainActivity : ComponentActivity() {
@@ -101,7 +106,7 @@ private fun IPOHunterApp() {
                 AppTab.HOME -> HomeScreen()
                 AppTab.OFFERS -> OffersScreen()
                 AppTab.PLANNER -> OrderPlannerScreen(orderDatabase) { orderRefreshKey++ }
-                AppTab.ORDERS -> OrdersScreen(orderDatabase, orderRefreshKey)
+                AppTab.ORDERS -> OrdersScreen(orderDatabase, orderRefreshKey) { orderRefreshKey++ }
                 AppTab.SETTINGS -> SettingsScreen()
             }
         }
@@ -362,8 +367,37 @@ private fun NumericField(label: String, value: String, onValueChange: (String) -
 }
 
 @Composable
-private fun OrdersScreen(database: LocalOrderDatabase, refreshKey: Int) {
+private fun OrdersScreen(
+    database: LocalOrderDatabase,
+    refreshKey: Int,
+    onDraftDeleted: () -> Unit
+) {
     val drafts = remember(database, refreshKey) { database.getRecentDrafts() }
+    var pendingDeleteId by remember { mutableStateOf<String?>(null) }
+
+    if (pendingDeleteId != null) {
+        AlertDialog(
+            onDismissRequest = { pendingDeleteId = null },
+            title = { Text("حذف پیش‌نویس") },
+            text = { Text("این پیش‌نویس از حافظه همین گوشی حذف شود؟") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val id = pendingDeleteId
+                        if (id != null) {
+                            database.deleteDraft(id)
+                            pendingDeleteId = null
+                            onDraftDeleted()
+                        }
+                    }
+                ) { Text("حذف") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteId = null }) { Text("انصراف") }
+            }
+        )
+    }
+
     PageColumn {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("سفارش‌ها", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -375,10 +409,34 @@ private fun OrdersScreen(database: LocalOrderDatabase, refreshKey: Int) {
                 )
             } else {
                 drafts.forEach { draft ->
-                    InfoCard(
-                        title = "${draft.symbol} · ${draft.quantity} سهم",
-                        body = "قیمت: ${draft.limitPrice} ${draft.currency}\nمبلغ: ${draft.estimatedAmount} ${draft.currency}\nوضعیت: پیش‌نویس محلی"
-                    )
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                "${draft.symbol} · ${draft.quantity} سهم",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text("قیمت: ${draft.limitPrice} ${draft.currency}")
+                            Text("مبلغ: ${draft.estimatedAmount} ${draft.currency}")
+                            Text(
+                                "زمان ثبت: " + DateFormat.getDateTimeInstance(
+                                    DateFormat.SHORT,
+                                    DateFormat.SHORT,
+                                    Locale.getDefault()
+                                ).format(Date(draft.createdAt))
+                            )
+                            Text("وضعیت: پیش‌نویس محلی")
+                            Button(
+                                onClick = { pendingDeleteId = draft.id },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("حذف پیش‌نویس")
+                            }
+                        }
+                    }
                 }
             }
             InfoCard(
