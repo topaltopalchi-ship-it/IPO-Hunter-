@@ -197,6 +197,15 @@ def create_app(
                 )
                 if stored_fingerprint == fingerprint:
                     return {
+                        "analysis": {
+                            "status": analysis.status.value,
+                            "symbol": analysis.symbol,
+                            "currency_unit": analysis.currency_unit.value,
+                            "suggested_quantity": analysis.suggested_quantity,
+                            "estimated_order_value": str(analysis.estimated_order_value),
+                            "effective_budget": str(analysis.effective_budget),
+                            "reasons": list(analysis.reasons),
+                        },
                         "order": _stored_order_payload(existing),
                         "next_action": "human_review_required",
                         "idempotent_replay": True,
