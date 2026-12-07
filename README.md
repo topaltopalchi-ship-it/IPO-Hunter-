@@ -24,6 +24,7 @@ Key implementation files:
 - `engine/order_intent.py` — validated order-intent model and in-memory duplicate-intent guard.
 - `engine/order_preparation.py` — revalidates IPO analysis and risk limits before persisting a draft as `VALIDATED`.
 - `engine/order_store.py` — SQLite-backed durable order-intent ledger, lifecycle transitions, and audit history.
+- `server/api.py` — authenticated FastAPI endpoints for analysis-backed order drafts, order lookup, and audit history; no broker submission.
 - `engine/clock_sync.py` — conservative offset estimation from externally supplied trusted time samples.
 - `engine/scheduler.py` — read-only schedule gate; it never submits or retries orders.
 - `simulator/paper_trading.py` — in-memory paper-trading simulator; not a broker connection.
@@ -32,13 +33,14 @@ Key implementation files:
 - `docs/PAPER_TRADING.md` — simulator behavior and limitations.
 - `docs/ORDER_LEDGER.md` — durable order-state lifecycle and persistence safety model.
 - `docs/ORDER_PREPARATION.md` — analysis-to-order-draft workflow and human-approval boundary.
+- `docs/SERVER_API.md` — local server setup, endpoints, authentication, and prototype deployment limits.
 - `docs/CLOCK_AND_SCHEDULER.md` — clock offset estimation, freshness, uncertainty, and schedule decisions.
 - `docs/REFERENCE_REPOSITORIES_REVIEW.md` — static review of three public Mofid automation repositories.
 - `.github/workflows/python-tests.yml` — automated Python test workflow.
 
 Planned components:
 - `android/` — Android application.
-- `server/` — scheduling and service layer.
+- `server/` — initial authenticated API prototype; production deployment and scheduling remain planned.
 - `broker-adapters/` — authorized broker integrations only.
 - `engine/` — IPO analysis and domain logic.
 - `simulator/` — paper-trading engine.
@@ -58,9 +60,9 @@ Mofid / EasyTrader is a research target. A public, officially supported API has 
 - Imported data is not independently authenticated by the importer; a human verification and audit workflow is still required.
 
 ## Current project status
-The repository now contains the initial IPO calculation engine, order-intent validation, a SQLite-backed local order ledger with audited state transitions, conservative clock-offset estimation, a read-only schedule gate, an in-memory paper-trading simulator, provenance-aware JSON offer import, reference-repository review, documentation, and automated tests. The GitHub Actions Python test workflow has completed successfully for the latest engine/import test commits.
+The repository now contains the initial IPO calculation engine, order-intent validation, a SQLite-backed local order ledger with audited state transitions, conservative clock-offset estimation, a read-only schedule gate, an in-memory paper-trading simulator, provenance-aware JSON offer import, an authenticated FastAPI prototype for draft preparation and order-history reads, reference-repository review, documentation, and automated tests.
 
-No production server, approved broker connection, live order submission, or installable Android APK is available yet. The simulator does not model queue position, partial fills, fees, taxes, or real execution latency.
+The API is a local-development prototype, not a production server. No approved broker connection, live order submission, or installable Android APK is available yet. The simulator does not model queue position, partial fills, fees, taxes, or real execution latency.
 
 ## Roadmap
 1. Requirements and repository foundation.
@@ -70,5 +72,5 @@ No production server, approved broker connection, live order submission, or inst
 5. Clock-offset estimator and read-only schedule safety gate.
 6. Paper-trading simulator and automated tests.
 7. Android control and reporting interface.
-8. Production server scheduling, monitoring, and audit trail.
+8. Production server hardening, scheduling, monitoring, and audit trail.
 9. Authorized broker integration and staged verification.
