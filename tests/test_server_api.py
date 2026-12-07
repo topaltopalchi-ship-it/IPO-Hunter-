@@ -37,7 +37,7 @@ def valid_payload(intent_id="api-ipo1-20261207"):
         "user_capital_limit": "500000",
         "buying_power": "400000",
         "capital_currency_unit": "IRR",
-        "max_source_age_seconds": 7200,
+        "max_source_age_seconds": 86400,
         "risk_limits": {
             "max_capital": "400000",
             "max_quantity": 100,
