@@ -34,6 +34,7 @@ Key implementation files:
 - `docs/ORDER_LEDGER.md` — durable order-state lifecycle and persistence safety model.
 - `docs/ORDER_PREPARATION.md` — analysis-to-order-draft workflow and human-approval boundary.
 - `docs/SERVER_API.md` — local server setup, endpoints, authentication, and prototype deployment limits.
+- `docs/ANDROID_API_AUTH_PLAN.md` — secure per-user Android/server authentication plan and release gates; not yet implemented.
 - `Dockerfile`, `docker-compose.yml`, and `docs/DOCKER_DEPLOYMENT.md` — non-root container packaging, loopback-only exposure, persistent SQLite volume, and deployment hardening checklist.
 - `docs/CLOCK_AND_SCHEDULER.md` — clock offset estimation, freshness, uncertainty, and schedule decisions.
 - `docs/REFERENCE_REPOSITORIES_REVIEW.md` — static review of three public Mofid automation repositories.
