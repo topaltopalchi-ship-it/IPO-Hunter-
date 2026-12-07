@@ -61,6 +61,14 @@ class LocalOrderDatabase(context: Context) :
         writableDatabase.insertOrThrow(TABLE_DRAFTS, null, values)
     }
 
+    fun deleteDraft(id: String): Int {
+        return writableDatabase.delete(
+            TABLE_DRAFTS,
+            "id = ?",
+            arrayOf(id)
+        )
+    }
+
     fun getRecentDrafts(limit: Int = 100): List<LocalOrderDraft> {
         val safeLimit = limit.coerceIn(1, 500)
         val drafts = mutableListOf<LocalOrderDraft>()
