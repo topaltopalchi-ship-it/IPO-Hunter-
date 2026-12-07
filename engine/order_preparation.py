@@ -27,6 +27,7 @@ def prepare_order_draft(
     buying_power: Decimal,
     ledger: SQLiteOrderLedger,
     actor: str = "ipo-analysis",
+    audit_details: dict | None = None,
 ) -> StoredOrderIntent:
     """Validate an analysis result and persist it as DRAFT then VALIDATED."""
     if analysis.status is not IPOAnalysisStatus.READY_FOR_HUMAN_REVIEW:
@@ -72,6 +73,7 @@ def prepare_order_draft(
                 "currency_unit": analysis.currency_unit.value,
                 "estimated_order_value": str(expected_value),
                 "source_reference": offer_record.source.source_reference,
+                **(audit_details or {}),
             },
         )
     except OrderStoreError:
