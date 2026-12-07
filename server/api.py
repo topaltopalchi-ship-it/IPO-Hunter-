@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from engine.ipo_analysis import analyze_ipo_offer
 from engine.ipo_data import CurrencyUnit, IPOOfferRecord
@@ -26,6 +26,19 @@ class RiskLimitsInput(BaseModel):
     min_price: Decimal = Field(gt=0)
     max_price: Decimal = Field(gt=0)
 
+    @field_validator("max_capital", "min_price", "max_price", mode="before")
+    @classmethod
+    def require_decimal_strings(cls, value: Any) -> Any:
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError("Monetary values must be decimal strings")
+        return value
+
+    @model_validator(mode="after")
+    def validate_price_range(self) -> "RiskLimitsInput":
+        if self.max_price < self.min_price:
+            raise ValueError("max_price must be greater than or equal to min_price")
+        return self
+
 
 class DraftRequest(BaseModel):
     intent_id: str = Field(min_length=1, max_length=128)
@@ -36,6 +49,13 @@ class DraftRequest(BaseModel):
     capital_currency_unit: CurrencyUnit
     max_source_age_seconds: int = Field(default=7200, gt=0, le=604800)
     risk_limits: RiskLimitsInput
+
+    @field_validator("available_capital", "user_capital_limit", "buying_power", mode="before")
+    @classmethod
+    def require_decimal_strings(cls, value: Any) -> Any:
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError("Monetary values must be decimal strings")
+        return value
 
 
 def _stored_order_payload(order: Any) -> dict[str, Any]:
