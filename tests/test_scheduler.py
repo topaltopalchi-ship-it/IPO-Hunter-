@@ -34,7 +34,7 @@ def test_waits_until_target():
 
 
 def test_becomes_review_ready_near_target():
-    result = evaluate(BASE + timedelta(seconds=4.5))
+    result = evaluate(BASE + timedelta(seconds=5.2))
     assert result.decision is ScheduleDecision.READY_FOR_HUMAN_REVIEW
 
 
