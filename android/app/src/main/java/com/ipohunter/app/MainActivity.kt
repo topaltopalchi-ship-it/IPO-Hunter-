@@ -577,7 +577,7 @@ private fun checkServerHealth(baseUrl: String): String {
         val statusCode = connection.responseCode
         if (statusCode == 200) {
             val body = connection.inputStream.bufferedReader().use { it.readText() }
-            if (body.contains("\\\"status\\\"") && body.contains("\\\"ok\\\"")) {
+            if (body.contains("\"status\"") && body.contains("\"ok\"")) {
                 "سرور پاسخ سالم داد. اتصال کارگزاری همچنان غیرفعال است."
             } else {
                 "سرور پاسخ داد، اما قالب پاسخ سلامت مورد انتظار نیست."
