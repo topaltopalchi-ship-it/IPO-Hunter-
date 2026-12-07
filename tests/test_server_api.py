@@ -138,3 +138,13 @@ def test_risk_limits_are_rechecked_before_storage(tmp_path):
     response = client.post("/v1/orders/drafts", json=payload, headers=headers())
     assert response.status_code == 422
     assert client.get("/v1/orders/risk-limit-fail", headers=headers()).status_code == 404
+
+
+def test_missing_reviewer_reference_is_rejected(tmp_path):
+    client = make_client(tmp_path)
+    payload = valid_payload("no-reviewer")
+    del payload["offer"]["source"]["reviewer_reference"]
+    response = client.post("/v1/orders/drafts", json=payload, headers=headers())
+    assert response.status_code == 422
+    assert "reviewer_reference is required" in response.json()["detail"]
+    assert client.get("/v1/orders/no-reviewer", headers=headers()).status_code == 404
