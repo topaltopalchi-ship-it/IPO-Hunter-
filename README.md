@@ -20,10 +20,13 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the architecture, safety in
 Key implementation files:
 - `engine/ipo.py` — IPO offer model, readiness assessment, and quantity/value calculations.
 - `engine/ipo_data.py` — provenance-aware JSON import and freshness/verification gate.
-- `engine/order_intent.py` — validated order-intent model and duplicate-intent guard.
+- `engine/order_intent.py` — validated order-intent model and in-memory duplicate-intent guard.
+- `engine/order_store.py` — SQLite-backed durable order-intent ledger, lifecycle transitions, and audit history.
 - `simulator/paper_trading.py` — in-memory paper-trading simulator; not a broker connection.
 - `docs/IPO_DATA_CONTRACT.md` and `docs/DATA_IMPORT.md` — data requirements and import format.
 - `docs/PAPER_TRADING.md` — simulator behavior and limitations.
+- `docs/ORDER_LEDGER.md` — durable order-state lifecycle and persistence safety model.
+- `docs/REFERENCE_REPOSITORIES_REVIEW.md` — static review of three public Mofid automation repositories.
 - `.github/workflows/python-tests.yml` — automated Python test workflow.
 
 Planned components:
@@ -48,7 +51,7 @@ Mofid / EasyTrader is a research target. A public, officially supported API has 
 - Imported data is not independently authenticated by the importer; a human verification and audit workflow is still required.
 
 ## Current project status
-The repository now contains the initial IPO calculation engine, order-intent validation, an in-memory paper-trading simulator, provenance-aware JSON offer import, documentation, and automated tests. The GitHub Actions Python test workflow has completed successfully for the latest engine/import test commits.
+The repository now contains the initial IPO calculation engine, order-intent validation, a SQLite-backed local order ledger with audited state transitions, an in-memory paper-trading simulator, provenance-aware JSON offer import, reference-repository review, documentation, and automated tests. The GitHub Actions Python test workflow has completed successfully for the latest engine/import test commits.
 
 No production server, approved broker connection, live order submission, or installable Android APK is available yet. The simulator does not model queue position, partial fills, fees, taxes, or real execution latency.
 
@@ -56,7 +59,7 @@ No production server, approved broker connection, live order submission, or inst
 1. Requirements and repository foundation.
 2. IPO data model and data-source validation.
 3. Analysis engine and risk rules.
-4. Order drafts and validation.
+4. Order drafts, validation, and durable local lifecycle ledger.
 5. Paper-trading simulator and automated tests.
 6. Android control and reporting interface.
 7. Server scheduling, monitoring, and audit trail.
