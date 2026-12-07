@@ -95,6 +95,11 @@ def create_app(
     def create_order_draft(payload: DraftRequest) -> dict[str, Any]:
         try:
             offer = IPOOfferRecord.from_mapping(payload.offer)
+            if not offer.source.reviewer_reference or not offer.source.reviewer_reference.strip():
+                raise HTTPException(
+                    status_code=422,
+                    detail="A reviewer_reference is required for server-side draft preparation",
+                )
             now = datetime.now(timezone.utc)
             analysis = analyze_ipo_offer(
                 offer,
