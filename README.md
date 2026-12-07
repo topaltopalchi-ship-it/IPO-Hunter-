@@ -17,11 +17,20 @@ IPO-Hunter is being designed as an Android client with a server-assisted analysi
 ## Architecture
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the architecture, safety invariants, proposed repository layout, and delivery stages.
 
+Key implementation files:
+- `engine/ipo.py` — IPO offer model, readiness assessment, and quantity/value calculations.
+- `engine/ipo_data.py` — provenance-aware JSON import and freshness/verification gate.
+- `engine/order_intent.py` — validated order-intent model and duplicate-intent guard.
+- `simulator/paper_trading.py` — in-memory paper-trading simulator; not a broker connection.
+- `docs/IPO_DATA_CONTRACT.md` and `docs/DATA_IMPORT.md` — data requirements and import format.
+- `docs/PAPER_TRADING.md` — simulator behavior and limitations.
+- `.github/workflows/python-tests.yml` — automated Python test workflow.
+
 Planned components:
 - `android/` — Android application.
-- `engine/` — IPO analysis and domain logic.
 - `server/` — scheduling and service layer.
 - `broker-adapters/` — authorized broker integrations only.
+- `engine/` — IPO analysis and domain logic.
 - `simulator/` — paper-trading engine.
 - `docs/` — technical and operational documentation.
 - `tests/` — automated tests.
@@ -32,13 +41,16 @@ Mofid / EasyTrader is a research target. A public, officially supported API has 
 ## Safety first
 - Simulation is the default; live trading remains disabled.
 - Enforce capital, price, and quantity limits.
-- Fail closed when market state, clock, buying power, or order status is uncertain.
+- Fail closed when market state, clock, buying power, source data, or order status is uncertain.
 - Never blindly retry an order after an ambiguous response; check its status first.
 - Do not bypass authentication, rate limits, broker safeguards, exchange rules, or permitted trading windows.
 - Protect credentials and verify TLS certificates.
+- Imported data is not independently authenticated by the importer; a human verification and audit workflow is still required.
 
 ## Current project status
-This repository currently contains planning and architecture documentation. No production server, approved broker connection, live order submission, or installable Android APK is available yet.
+The repository now contains the initial IPO calculation engine, order-intent validation, an in-memory paper-trading simulator, provenance-aware JSON offer import, documentation, and automated tests. The GitHub Actions Python test workflow has completed successfully for the latest engine/import test commits.
+
+No production server, approved broker connection, live order submission, or installable Android APK is available yet. The simulator does not model queue position, partial fills, fees, taxes, or real execution latency.
 
 ## Roadmap
 1. Requirements and repository foundation.
