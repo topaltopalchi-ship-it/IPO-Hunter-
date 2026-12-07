@@ -488,7 +488,10 @@ private fun shareDrafts(context: Context, drafts: List<LocalOrderDraft>) {
 }
 
 private fun csvCell(value: String): String {
-    val safeValue = if (value.firstOrNull() in listOf('=', '+', '-', '@')) {
+    val safeValue = if (
+        value.startsWith("=") || value.startsWith("+") ||
+        value.startsWith("-") || value.startsWith("@")
+    ) {
         "'$value"
     } else {
         value
