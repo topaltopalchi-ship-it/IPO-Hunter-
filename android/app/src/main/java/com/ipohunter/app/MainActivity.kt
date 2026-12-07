@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -256,7 +255,13 @@ private fun OrderPlannerScreen(database: LocalOrderDatabase, onDraftSaved: () ->
                 )
             }
 
-            NumericField("نماد عرضه", symbol) { symbol = it.trim().uppercase() }
+            OutlinedTextField(
+                value = symbol,
+                onValueChange = { symbol = it.trim().uppercase() },
+                label = { Text("نماد عرضه") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
             NumericField("بودجه اختصاص‌یافته ($currency)", budget) { budget = it }
             NumericField("قدرت خرید فعلی ($currency)", buyingPower) { buyingPower = it }
             NumericField("قیمت هر سهم ($currency)", sharePrice) { sharePrice = it }
