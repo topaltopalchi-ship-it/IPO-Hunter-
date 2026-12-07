@@ -1,8 +1,11 @@
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 
 import pytest
 
-from engine.ipo_data import IPOImportError, IPOOfferRecord, load_offer_json
+from engine.ipo_data import (
+    CurrencyUnit, IPOImportError, IPOOfferRecord, load_offer_json
+)
 
 
 NOW = datetime(2026, 12, 7, 9, 0, tzinfo=timezone.utc)
@@ -93,3 +96,21 @@ def test_json_loader_accepts_valid_document():
 def test_json_loader_rejects_invalid_json():
     with pytest.raises(IPOImportError, match="Invalid JSON"):
         load_offer_json("{not-json}")
+
+
+def test_calculation_rejects_rial_toman_mismatch():
+    record = IPOOfferRecord.from_mapping(payload())
+    with pytest.raises(IPOImportError, match="does not match"):
+        record.calculate_quantity(
+            Decimal("1000000"), Decimal("1000000"),
+            CurrencyUnit.IRT, NOW, timedelta(hours=2)
+        )
+
+
+def test_calculation_accepts_matching_currency_unit():
+    record = IPOOfferRecord.from_mapping(payload())
+    quantity = record.calculate_quantity(
+        Decimal("1000000"), Decimal("500000"),
+        CurrencyUnit.IRR, NOW, timedelta(hours=2)
+    )
+    assert quantity == 39
