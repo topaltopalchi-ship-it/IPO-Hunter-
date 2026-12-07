@@ -6,7 +6,9 @@ IPO analysis and SQLite order ledger. It provides:
 - `GET /health`: service health and explicit broker-disabled status.
 - `POST /v1/orders/drafts`: parse a supplied IPO offer, run freshness/source,
   currency, capital and buying-power gates, recheck risk limits, and persist
-  only a `VALIDATED` draft.
+  only a `VALIDATED` draft. Identical retries using the same `intent_id` and
+  exact request body return the existing order; a changed body with that ID
+  returns HTTP 409 instead of creating or replacing an order.
 - `GET /v1/orders/{intent_id}`: read a persisted draft.
 - `GET /v1/orders/{intent_id}/history`: read its audit trail.
 
