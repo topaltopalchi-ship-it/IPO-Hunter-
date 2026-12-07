@@ -51,8 +51,8 @@ def analyze_ipo_offer(
 ) -> IPOAnalysis:
     """Combine source, currency, affordability, and risk gates.
 
-    A ready result means only that the supplied data passes these local rules
-    and may be shown for human review. It is not approval to submit an order.
+    A ready result means only that the supplied record passes these local
+    gates and may be displayed for human review. It is not approval to submit.
     """
     _validate_money(available_capital, "available_capital")
     _validate_money(user_capital_limit, "user_capital_limit")
@@ -70,34 +70,16 @@ def analyze_ipo_offer(
 
     if capital_currency_unit != record.currency_unit:
         reasons.append("currency_unit_mismatch")
+
     source_ready, source_reason = record.order_readiness(now, max_source_age)
     if not source_ready:
         reasons.append(source_reason)
 
     if not reasons:
-        quantity = record.calculate_quantity(
-            available_capital=available_capital,
-            user_capital_limit=user_capital_limit,
-            capital_currency_unit=capital_currency_unit,
-            now=now,
-            max_age=max_source_age,
+        quantity = calculate_order_quantity(
+            record.offer, effective_budget, effective_budget
         )
         if quantity == 0:
-            reasons.append("affordable_quantity_below_minimum")
-        else:
-            order_value = estimate_order_value(record.offer, quantity)
-            if order_value > buying_power:
-                # Defensive check; quantity is also capped by effective budget below.
-                reasons.append("insufficient_buying_power")
-
-    # Recalculate against buying power so the suggested amount never exceeds it.
-    if not reasons:
-        budget = min(available_capital, user_capital_limit, buying_power)
-        affordable = int(budget // record.offer.offer_price)
-        quantity = min(affordable, record.offer.max_quantity_per_person)
-        if quantity < record.offer.minimum_quantity:
-            quantity = 0
-            order_value = Decimal("0")
             reasons.append("affordable_quantity_below_minimum")
         else:
             order_value = estimate_order_value(record.offer, quantity)
@@ -121,12 +103,4 @@ def analyze_ipo_offer(
         available_capital=available_capital,
         effective_budget=effective_budget,
         reasons=tuple(reasons),
-    )    if not reasons:
-        quantity = calculate_order_quantity(
-            record.offer, effective_budget, effective_budget
-        )
-        if quantity == 0:
-            reasons.append("affordable_quantity_below_minimum")
-        else:
-            order_value = estimate_order_value(record.offer, quantity)
-
+    )
