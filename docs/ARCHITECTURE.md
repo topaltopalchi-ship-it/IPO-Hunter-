@@ -43,4 +43,4 @@ Mofid / EasyTrader is a research target only. No public, officially supported AP
 8. Broker adapter only after authorization; staged testing before any live use.
 
 ## Current status
-This is a planning document. No production server, broker connection, live order submission, or Android APK is currently available.
+The repository contains a working Android debug application (version 0.1.0, versionCode 1) with a Persian interface, local purchase calculator, on-device SQLite draft history, draft deletion, and CSV-text sharing. The Settings screen now includes an HTTPS-only `/health` connectivity check; it sends no broker credentials and does not create orders. The Android client is not yet integrated with the authenticated draft API. The FastAPI service remains a local-development prototype, not a deployed production server. No approved broker connection, live market-data feed, or live order submission is available.
