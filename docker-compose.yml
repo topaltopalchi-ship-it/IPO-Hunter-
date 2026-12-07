@@ -1,0 +1,23 @@
+services:
+  ipo-hunter-api:
+    build: .
+    container_name: ipo-hunter-api
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      IPO_HUNTER_DATABASE_PATH: /app/data/ipo_hunter.sqlite3
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ipo_hunter_data:/app/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  ipo_hunter_data:
