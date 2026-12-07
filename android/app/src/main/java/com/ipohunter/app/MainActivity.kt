@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -30,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -38,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import java.math.BigDecimal
 import java.math.BigInteger
 import java.math.RoundingMode
+import java.util.UUID
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -71,6 +74,9 @@ private enum class AppTab(val title: String, val marker: String) {
 @Composable
 private fun IPOHunterApp() {
     var selectedTab by remember { mutableIntStateOf(0) }
+    var orderRefreshKey by remember { mutableIntStateOf(0) }
+    val context = LocalContext.current
+    val orderDatabase = remember(context) { LocalOrderDatabase(context) }
 
     Scaffold(
         bottomBar = {
@@ -95,8 +101,8 @@ private fun IPOHunterApp() {
             when (AppTab.entries[selectedTab]) {
                 AppTab.HOME -> HomeScreen()
                 AppTab.OFFERS -> OffersScreen()
-                AppTab.PLANNER -> OrderPlannerScreen()
-                AppTab.ORDERS -> OrdersScreen()
+                AppTab.PLANNER -> OrderPlannerScreen(orderDatabase) { orderRefreshKey++ }
+                AppTab.ORDERS -> OrdersScreen(orderDatabase, orderRefreshKey)
                 AppTab.SETTINGS -> SettingsScreen()
             }
         }
@@ -190,9 +196,11 @@ private fun OffersScreen() {
 }
 
 @Composable
-private fun OrderPlannerScreen() {
+private fun OrderPlannerScreen(database: LocalOrderDatabase, onDraftSaved: () -> Unit) {
+    var symbol by remember { mutableStateOf("") }
     var budget by remember { mutableStateOf("") }
     var buyingPower by remember { mutableStateOf("") }
+    var saveMessage by remember { mutableStateOf("") }
     var sharePrice by remember { mutableStateOf("") }
     var maximumQuantity by remember { mutableStateOf("") }
     var minimumQuantity by remember { mutableStateOf("1") }
@@ -248,6 +256,7 @@ private fun OrderPlannerScreen() {
                 )
             }
 
+            NumericField("نماد عرضه", symbol) { symbol = it.trim().uppercase() }
             NumericField("بودجه اختصاص‌یافته ($currency)", budget) { budget = it }
             NumericField("قدرت خرید فعلی ($currency)", buyingPower) { buyingPower = it }
             NumericField("قیمت هر سهم ($currency)", sharePrice) { sharePrice = it }
@@ -287,9 +296,41 @@ private fun OrderPlannerScreen() {
                 }
             }
 
+            Button(
+                onClick = {
+                    try {
+                        database.saveDraft(
+                            LocalOrderDraft(
+                                id = UUID.randomUUID().toString(),
+                                symbol = symbol,
+                                currency = currency,
+                                budget = budget,
+                                buyingPower = buyingPower,
+                                limitPrice = sharePrice,
+                                quantity = affordableQuantity.toString(),
+                                estimatedAmount = estimatedAmount.setScale(0, RoundingMode.DOWN).toPlainString(),
+                                createdAt = System.currentTimeMillis(),
+                                status = "LOCAL_DRAFT"
+                            )
+                        )
+                        saveMessage = "پیش‌نویس روی همین گوشی ذخیره شد."
+                        onDraftSaved()
+                    } catch (error: Exception) {
+                        saveMessage = "ذخیره پیش‌نویس انجام نشد؛ دوباره تلاش کنید."
+                    }
+                },
+                enabled = meetsMinimum && symbol.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("ذخیره پیش‌نویس روی گوشی")
+            }
+            if (saveMessage.isNotBlank()) {
+                Text(saveMessage, color = MaterialTheme.colorScheme.primary)
+            }
+
             InfoCard(
                 title = "محدودیت ایمنی",
-                body = "این صفحه سفارش ارسال نمی‌کند. پیش از هر سفارش، اطلاعات عرضه، واحد پول، محدودیت‌ها و قدرت خرید باید دوباره اعتبارسنجی و سفارش توسط کاربر تأیید شود."
+                body = "این صفحه فقط پیش‌نویس را در حافظه خصوصی برنامه ذخیره می‌کند. هیچ سفارش واقعی یا ارتباطی با کارگزاری انجام نمی‌شود."
             )
         }
     }
@@ -299,7 +340,15 @@ private fun OrderPlannerScreen() {
 private fun NumericField(label: String, value: String, onValueChange: (String) -> Unit) {
     OutlinedTextField(
         value = value,
-        onValueChange = { input -> onValueChange(input.filter { it.isDigit() }) },
+        onValueChange = { input ->
+            onValueChange(input.map { digit ->
+                when (digit) {
+                    in '۰'..'۹' -> ('0'.code + digit.code - '۰'.code).toChar()
+                    in '٠'..'٩' -> ('0'.code + digit.code - '٠'.code).toChar()
+                    else -> digit
+                }
+            }.filter { it.isDigit() })
+        },
         label = { Text(label) },
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
@@ -308,13 +357,28 @@ private fun NumericField(label: String, value: String, onValueChange: (String) -
 }
 
 @Composable
-private fun OrdersScreen() {
+private fun OrdersScreen(database: LocalOrderDatabase, refreshKey: Int) {
+    val drafts = remember(database, refreshKey) { database.getRecentDrafts() }
     PageColumn {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("سفارش‌ها", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text("پیش‌نویس‌های ذخیره‌شده فقط روی این گوشی")
+            if (drafts.isEmpty()) {
+                InfoCard(
+                    title = "فهرست پیش‌نویس‌ها خالی است",
+                    body = "از بخش محاسبه خرید می‌توانید یک پیش‌نویس محلی ایجاد کنید."
+                )
+            } else {
+                drafts.forEach { draft ->
+                    InfoCard(
+                        title = "${draft.symbol} · ${draft.quantity} سهم",
+                        body = "قیمت: ${draft.limitPrice} ${draft.currency}\nمبلغ: ${draft.estimatedAmount} ${draft.currency}\nوضعیت: پیش‌نویس محلی"
+                    )
+                }
+            }
             InfoCard(
-                title = "فهرست سفارش‌ها خالی است",
-                body = "هنوز سفارش واقعی یا پیش‌نویس متصل به حساب کارگزاری در این نسخه وجود ندارد."
+                title = "توجه",
+                body = "این سوابق سفارش ارسال‌شده نیستند و با حساب مفید همگام نشده‌اند."
             )
         }
     }
