@@ -6,7 +6,8 @@ import pytest
 from engine.ipo_analysis import (
     IPOAnalysisStatus, analyze_ipo_offer,
 )
-from engine.ipo import IPODataError\nfrom engine.ipo_data import CurrencyUnit, IPOOfferRecord
+from engine.ipo import IPODataError
+from engine.ipo_data import CurrencyUnit, IPOOfferRecord
 
 
 NOW = datetime(2026, 12, 7, 9, 0, tzinfo=timezone.utc)
