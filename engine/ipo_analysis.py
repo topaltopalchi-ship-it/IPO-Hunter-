@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from enum import Enum
 
-from .ipo import IPODataError, estimate_order_value
+from .ipo import IPODataError, calculate_order_quantity, estimate_order_value
 from .ipo_data import CurrencyUnit, IPOOfferRecord
 
 
@@ -121,4 +121,12 @@ def analyze_ipo_offer(
         available_capital=available_capital,
         effective_budget=effective_budget,
         reasons=tuple(reasons),
-    )
+    )    if not reasons:
+        quantity = calculate_order_quantity(
+            record.offer, effective_budget, effective_budget
+        )
+        if quantity == 0:
+            reasons.append("affordable_quantity_below_minimum")
+        else:
+            order_value = estimate_order_value(record.offer, quantity)
+
