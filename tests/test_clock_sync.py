@@ -54,6 +54,6 @@ def test_samples_must_be_chronological():
 
 def test_corrected_now_applies_offset():
     estimate = ClockSynchronizer()
-    estimate.add_sample(ClockSample(dt(0), dt(2), dt(1)))
+    estimate.add_sample(ClockSample(dt(0), dt(0.8), dt(1)))
     result = estimate.estimate(now=dt(1))
     assert result.corrected_now(dt(2)) == dt(2.3)
