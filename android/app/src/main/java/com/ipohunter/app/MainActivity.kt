@@ -47,6 +47,11 @@ import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import java.net.URL
+import javax.net.ssl.HttpsURLConnection
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -501,17 +506,88 @@ private fun csvCell(value: String): String {
 
 @Composable
 private fun SettingsScreen() {
+    var serverUrl by remember { mutableStateOf("") }
+    var connectionMessage by remember { mutableStateOf("آدرس سرور را وارد کنید؛ فقط HTTPS پذیرفته می‌شود.") }
+    var isChecking by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+
     PageColumn {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("تنظیمات", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text("بررسی ارتباط با سرور آزمایشی", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            OutlinedTextField(
+                value = serverUrl,
+                onValueChange = { serverUrl = it.trim() },
+                label = { Text("نشانی سرور HTTPS") },
+                placeholder = { Text("https://your-server.example") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            Button(
+                onClick = {
+                    val baseUrl = serverUrl.trim().trimEnd('/')
+                    if (!baseUrl.startsWith("https://", ignoreCase = true)) {
+                        connectionMessage = "برای امنیت، نشانی باید با https:// شروع شود."
+                    } else {
+                        isChecking = true
+                        connectionMessage = "در حال بررسی پاسخ سرور..."
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                checkServerHealth(baseUrl)
+                            }
+                            connectionMessage = result
+                            isChecking = false
+                        }
+                    }
+                },
+                enabled = serverUrl.isNotBlank() && !isChecking,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (isChecking) "در حال بررسی..." else "بررسی اتصال امن")
+            }
+            InfoCard(title = "نتیجه بررسی", body = connectionMessage)
+            InfoCard(
+                title = "محدودیت این مرحله",
+                body = "این آزمون فقط مسیر HTTPS و پاسخ /health را بررسی می‌کند. هیچ کلید حساب یا کارگزاری ارسال نمی‌شود و این کار سفارش ثبت نمی‌کند."
+            )
             InfoCard(
                 title = "امنیت حساب",
-                body = "کلیدهای دسترسی نباید داخل فایل APK قرار بگیرند. اتصال واقعی پس از طراحی ورود امن فعال خواهد شد."
+                body = "کلیدهای دسترسی نباید داخل فایل APK قرار بگیرند. ورود کاربر و مدیریت امن اعتبارنامه‌ها هنوز پیاده‌سازی نشده است."
             )
-            InfoCard(
-                title = "نسخه برنامه",
-                body = "0.1.0 — نسخه آزمایشی"
-            )
+            InfoCard(title = "نسخه برنامه", body = "0.1.0 — نسخه آزمایشی")
         }
+    }
+}
+
+private fun checkServerHealth(baseUrl: String): String {
+    var connection: HttpsURLConnection? = null
+    return try {
+        val healthUrl = URL("$baseUrl/health")
+        if (healthUrl.protocol != "https" || healthUrl.host.isBlank() ||
+            healthUrl.userInfo != null || healthUrl.query != null || healthUrl.ref != null
+        ) {
+            return "نشانی سرور معتبر نیست؛ فقط میزبان HTTPS بدون اطلاعات ورود پذیرفته می‌شود."
+        }
+        connection = healthUrl.openConnection() as? HttpsURLConnection
+            ?: return "اتصال امن HTTPS برقرار نشد."
+        connection.requestMethod = "GET"
+        connection.connectTimeout = 5000
+        connection.readTimeout = 5000
+        connection.useCaches = false
+        val statusCode = connection.responseCode
+        if (statusCode == 200) {
+            val body = connection.inputStream.bufferedReader().use { it.readText() }
+            if (body.contains("\\\"status\\\"") && body.contains("\\\"ok\\\"")) {
+                "سرور پاسخ سالم داد. اتصال کارگزاری همچنان غیرفعال است."
+            } else {
+                "سرور پاسخ داد، اما قالب پاسخ سلامت مورد انتظار نیست."
+            }
+        } else {
+            "سرور پاسخ HTTP $statusCode داد."
+        }
+    } catch (error: Exception) {
+        "اتصال برقرار نشد: " + error.javaClass.simpleName
+    } finally {
+        connection?.disconnect()
     }
 }
