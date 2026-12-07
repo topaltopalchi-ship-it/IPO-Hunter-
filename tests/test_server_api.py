@@ -1,0 +1,140 @@
+from fastapi.testclient import TestClient
+
+from server.api import create_app
+
+
+API_KEY = "test-api-key-that-is-at-least-32-characters-long"
+
+
+def make_client(tmp_path, api_key=API_KEY):
+    app = create_app(
+        api_key=api_key,
+        database_path=str(tmp_path / "api.sqlite3"),
+    )
+    return TestClient(app)
+
+
+def valid_payload(intent_id="api-ipo1-20261207"):
+    return {
+        "intent_id": intent_id,
+        "offer": {
+            "symbol": "IPO1",
+            "offer_price": "12500",
+            "max_quantity_per_person": 300,
+            "minimum_quantity": 10,
+            "currency_unit": "IRR",
+            "source": {
+                "source_name": "Official announcement",
+                "source_reference": "official-notice-1",
+                "published_at": "2026-12-07T08:00:00Z",
+                "retrieved_at": "2026-12-07T08:30:00Z",
+                "source_kind": "official",
+                "verification_status": "verified",
+                "reviewer_reference": "review-123",
+            },
+        },
+        "available_capital": "1000000",
+        "user_capital_limit": "500000",
+        "buying_power": "400000",
+        "capital_currency_unit": "IRR",
+        "max_source_age_seconds": 7200,
+        "risk_limits": {
+            "max_capital": "400000",
+            "max_quantity": 100,
+            "min_price": "10000",
+            "max_price": "15000",
+        },
+    }
+
+
+def headers(key=API_KEY):
+    return {"X-API-Key": key}
+
+
+def test_health_is_public_and_reports_broker_disabled(tmp_path):
+    response = make_client(tmp_path).get("/health")
+    assert response.status_code == 200
+    assert response.json()["broker_connection"] == "disabled"
+
+
+def test_protected_route_rejects_missing_or_wrong_key(tmp_path):
+    client = make_client(tmp_path)
+    payload = valid_payload()
+    assert client.post("/v1/orders/drafts", json=payload).status_code == 401
+    assert client.post(
+        "/v1/orders/drafts", json=payload, headers=headers("wrong-key")
+    ).status_code == 401
+
+
+def test_unconfigured_short_key_disables_protected_routes(tmp_path):
+    client = make_client(tmp_path, api_key="short")
+    response = client.get("/v1/orders/does-not-exist", headers=headers("short"))
+    assert response.status_code == 503
+
+
+def test_create_draft_and_read_it_back(tmp_path):
+    client = make_client(tmp_path)
+    response = client.post(
+        "/v1/orders/drafts", json=valid_payload(), headers=headers()
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data["analysis"]["status"] == "ready_for_human_review"
+    assert data["order"]["status"] == "VALIDATED"
+    assert data["order"]["quantity"] == 32
+    assert data["next_action"] == "human_review_required"
+
+    fetched = client.get(
+        "/v1/orders/api-ipo1-20261207", headers=headers()
+    )
+    assert fetched.status_code == 200
+    assert fetched.json()["status"] == "VALIDATED"
+
+
+def test_history_endpoint_returns_audit_events(tmp_path):
+    client = make_client(tmp_path)
+    client.post("/v1/orders/drafts", json=valid_payload(), headers=headers())
+    response = client.get(
+        "/v1/orders/api-ipo1-20261207/history", headers=headers()
+    )
+    assert response.status_code == 200
+    assert [event["to_status"] for event in response.json()["events"]] == [
+        "DRAFT", "VALIDATED"
+    ]
+
+
+def test_stale_offer_is_blocked_without_persisting_order(tmp_path):
+    client = make_client(tmp_path)
+    payload = valid_payload("stale-offer")
+    payload["max_source_age_seconds"] = 1
+    response = client.post("/v1/orders/drafts", json=payload, headers=headers())
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "ipo_analysis_blocked"
+    assert client.get("/v1/orders/stale-offer", headers=headers()).status_code == 404
+
+
+def test_duplicate_intent_id_is_rejected(tmp_path):
+    client = make_client(tmp_path)
+    payload = valid_payload()
+    assert client.post("/v1/orders/drafts", json=payload, headers=headers()).status_code == 200
+    duplicate = client.post("/v1/orders/drafts", json=payload, headers=headers())
+    assert duplicate.status_code == 422
+    assert "Duplicate" in duplicate.json()["detail"]
+
+
+def test_currency_mismatch_is_blocked(tmp_path):
+    client = make_client(tmp_path)
+    payload = valid_payload("currency-mismatch")
+    payload["capital_currency_unit"] = "IRT"
+    response = client.post("/v1/orders/drafts", json=payload, headers=headers())
+    assert response.status_code == 422
+    assert "currency_unit_mismatch" in response.json()["detail"]["reasons"]
+
+
+def test_risk_limits_are_rechecked_before_storage(tmp_path):
+    client = make_client(tmp_path)
+    payload = valid_payload("risk-limit-fail")
+    payload["risk_limits"]["max_capital"] = "100000"
+    response = client.post("/v1/orders/drafts", json=payload, headers=headers())
+    assert response.status_code == 422
+    assert client.get("/v1/orders/risk-limit-fail", headers=headers()).status_code == 404
