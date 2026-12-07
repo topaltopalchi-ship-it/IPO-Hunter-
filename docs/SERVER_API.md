@@ -90,5 +90,9 @@ That trusted review process must be implemented before production use.
 
 A successful response contains the analysis and a persisted order with status
 `VALIDATED`. A blocked analysis returns HTTP 422 with machine-readable reason
-codes. Reusing an `intent_id` is rejected; clients should read the existing
-order rather than silently generate a new ID after an ambiguous response.
+codes. The server stores a SHA-256 fingerprint of the canonical request body
+in the audit event. An exact replay with the same `intent_id` returns the
+existing order without adding another ledger event. Reusing the ID with a
+different body, or an older record without a stored fingerprint, returns HTTP
+409; clients should read the existing order and resolve the conflict rather
+than silently generate a new ID after an ambiguous response.
