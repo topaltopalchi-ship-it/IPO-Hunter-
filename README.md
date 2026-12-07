@@ -34,6 +34,7 @@ Key implementation files:
 - `docs/ORDER_LEDGER.md` — durable order-state lifecycle and persistence safety model.
 - `docs/ORDER_PREPARATION.md` — analysis-to-order-draft workflow and human-approval boundary.
 - `docs/SERVER_API.md` — local server setup, endpoints, authentication, and prototype deployment limits.
+- `Dockerfile`, `docker-compose.yml`, and `docs/DOCKER_DEPLOYMENT.md` — non-root container packaging, loopback-only exposure, persistent SQLite volume, and deployment hardening checklist.
 - `docs/CLOCK_AND_SCHEDULER.md` — clock offset estimation, freshness, uncertainty, and schedule decisions.
 - `docs/REFERENCE_REPOSITORIES_REVIEW.md` — static review of three public Mofid automation repositories.
 - `.github/workflows/python-tests.yml` — automated Python test workflow.
@@ -62,7 +63,7 @@ Mofid / EasyTrader is a research target. A public, officially supported API has 
 ## Current project status
 The repository now contains the initial IPO calculation engine, order-intent validation, a SQLite-backed local order ledger with audited state transitions, conservative clock-offset estimation, a read-only schedule gate, an in-memory paper-trading simulator, provenance-aware JSON offer import, an authenticated FastAPI prototype for draft preparation and order-history reads, reference-repository review, documentation, and automated tests.
 
-The API is a local-development prototype, not a production server. An installable Android debug APK is now produced by GitHub Actions (version 0.1.0, versionCode 1); it currently provides the Persian UI, local order-draft calculator, on-device SQLite draft history, draft deletion with confirmation, and CSV-text sharing, and an HTTPS-only server health-check screen that stores only the server base URL. The Android app does not yet send authenticated order-draft requests to the server. The health-check screen only reads the public `/health` endpoint; it does not authenticate or create orders. No approved broker connection, live market-data feed, live order submission, or production deployment is available. The simulator does not model queue position, partial fills, fees, taxes, or real execution latency.
+The API is a local-development prototype, not a production server. Docker packaging is now prepared, but no host has been provisioned and no container has been deployed. An installable Android debug APK is now produced by GitHub Actions (version 0.1.0, versionCode 1); it currently provides the Persian UI, local order-draft calculator, on-device SQLite draft history, draft deletion with confirmation, and CSV-text sharing, and an HTTPS-only server health-check screen that stores only the server base URL. The Android app does not yet send authenticated order-draft requests to the server. The health-check screen only reads the public `/health` endpoint; it does not authenticate or create orders. No approved broker connection, live market-data feed, live order submission, or production deployment is available. The simulator does not model queue position, partial fills, fees, taxes, or real execution latency.
 
 ## Roadmap
 1. Requirements and repository foundation.
