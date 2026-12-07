@@ -148,3 +148,32 @@ def test_missing_reviewer_reference_is_rejected(tmp_path):
     assert response.status_code == 422
     assert "reviewer_reference is required" in response.json()["detail"]
     assert client.get("/v1/orders/no-reviewer", headers=headers()).status_code == 404
+
+
+
+def test_monetary_json_numbers_are_rejected_instead_of_coerced(tmp_path):
+    client = make_client(tmp_path)
+    payload = valid_payload("numeric-money")
+    payload["available_capital"] = 1000000
+    response = client.post("/v1/orders/drafts", json=payload, headers=headers())
+    assert response.status_code == 422
+    assert client.get("/v1/orders/numeric-money", headers=headers()).status_code == 404
+
+
+def test_numeric_risk_limit_money_is_rejected(tmp_path):
+    client = make_client(tmp_path)
+    payload = valid_payload("numeric-risk-money")
+    payload["risk_limits"]["max_capital"] = 400000
+    response = client.post("/v1/orders/drafts", json=payload, headers=headers())
+    assert response.status_code == 422
+    assert client.get("/v1/orders/numeric-risk-money", headers=headers()).status_code == 404
+
+
+def test_invalid_price_range_is_rejected_before_order_storage(tmp_path):
+    client = make_client(tmp_path)
+    payload = valid_payload("invalid-price-range")
+    payload["risk_limits"]["min_price"] = "16000"
+    payload["risk_limits"]["max_price"] = "15000"
+    response = client.post("/v1/orders/drafts", json=payload, headers=headers())
+    assert response.status_code == 422
+    assert client.get("/v1/orders/invalid-price-range", headers=headers()).status_code == 404
