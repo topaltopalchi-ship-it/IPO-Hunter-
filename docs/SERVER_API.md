@@ -42,3 +42,51 @@ successful draft response means `VALIDATED`, not approved or submitted.
 
 Bind to `127.0.0.1` for local tests. Do not expose this prototype directly to
 the public internet. The health endpoint intentionally reveals no secrets.
+
+## Draft request shape
+
+The Android client sends a JSON body to `POST /v1/orders/drafts`. Monetary
+values are decimal strings, never binary floating-point numbers:
+
+```json
+{
+  "intent_id": "client-generated-unique-id",
+  "offer": {
+    "symbol": "IPO1",
+    "offer_price": "12500",
+    "max_quantity_per_person": 300,
+    "minimum_quantity": 1,
+    "currency_unit": "IRR",
+    "source": {
+      "source_name": "Official announcement",
+      "source_reference": "official-notice-reference",
+      "published_at": "2026-12-07T08:00:00Z",
+      "retrieved_at": "2026-12-07T08:30:00Z",
+      "source_kind": "official",
+      "verification_status": "verified",
+      "reviewer_reference": "internal-review-record"
+    }
+  },
+  "available_capital": "1000000",
+  "user_capital_limit": "500000",
+  "buying_power": "400000",
+  "capital_currency_unit": "IRR",
+  "max_source_age_seconds": 7200,
+  "risk_limits": {
+    "max_capital": "400000",
+    "max_quantity": 100,
+    "min_price": "10000",
+    "max_price": "15000"
+  }
+}
+```
+
+The sample values are illustrative only, not a real IPO offer or a
+recommendation. The server requires a reviewer reference, but this field alone
+does not authenticate the reviewer or independently verify the announcement.
+That trusted review process must be implemented before production use.
+
+A successful response contains the analysis and a persisted order with status
+`VALIDATED`. A blocked analysis returns HTTP 422 with machine-readable reason
+codes. Reusing an `intent_id` is rejected; clients should read the existing
+order rather than silently generate a new ID after an ambiguous response.
