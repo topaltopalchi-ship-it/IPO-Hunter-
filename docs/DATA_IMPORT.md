@@ -31,8 +31,12 @@ Example (replace every example value with the current official announcement):
 - `source_kind` is `official`, `broker_displayed`, or `manual`.
 - `verification_status` is `verified`, `unverified`, or `conflicted`.
 
-## Order-preparation gate
-`IPOOfferRecord.order_readiness(now, max_age)` permits further human review only when the source is official, verified, and fresh. Conflicted, unverified, broker-displayed, manual, future-retrieved, or stale data is blocked. This is a conservative software gate, not a claim about exchange policy.
+## Order-preparation and currency gates
+`IPOOfferRecord.order_readiness(now, max_age)` permits further human review only when the source is official, verified, and fresh. Conflicted, unverified, broker-displayed, manual, future-retrieved, or stale data is blocked.
+
+`IPOOfferRecord.calculate_quantity(...)` also requires the capital unit to exactly match the offer unit. The importer does not silently convert rial to toman or vice versa. A mismatch is rejected rather than risking a 10x sizing error.
+
+These are conservative software checks, not claims about exchange policy.
 
 ## Current limitations
 - One JSON record at a time; no CSV import or live feed yet.
