@@ -11,7 +11,7 @@ from enum import Enum
 import json
 from typing import Any, Mapping
 
-from .ipo import IPODataError, IPOOffer
+from .ipo import IPODataError, IPOOffer, calculate_order_quantity
 
 
 class IPOImportError(IPODataError):
@@ -48,7 +48,6 @@ def _aware_datetime(value: Any, field: str) -> datetime:
 
 
 def _decimal_string(value: Any, field: str) -> Decimal:
-    # Strings are required to avoid silently importing binary float values.
     if not isinstance(value, str) or not value.strip():
         raise IPOImportError(f"{field} must be supplied as a decimal string")
     try:
@@ -75,7 +74,7 @@ class SourceMetadata:
         try:
             source_kind = SourceKind(data.get("source_kind"))
             verification = VerificationStatus(data.get("verification_status"))
-        except ValueError as exc:
+        except (ValueError, TypeError) as exc:
             raise IPOImportError("Unknown source_kind or verification_status") from exc
         published = _aware_datetime(data.get("published_at"), "published_at")
         retrieved = _aware_datetime(data.get("retrieved_at"), "retrieved_at")
@@ -113,7 +112,7 @@ class IPOOfferRecord:
             raise IPOImportError("Offer payload must be an object")
         try:
             unit = CurrencyUnit(data.get("currency_unit"))
-        except ValueError as exc:
+        except (ValueError, TypeError) as exc:
             raise IPOImportError("currency_unit must be IRR or IRT") from exc
         symbol = data.get("symbol")
         if not isinstance(symbol, str) or not symbol.strip():
@@ -169,6 +168,22 @@ class IPOOfferRecord:
         if not ready:
             raise IPOImportError(f"Offer is blocked from order preparation: {reason}")
         return self.offer
+
+    def calculate_quantity(
+        self,
+        available_capital: Decimal,
+        user_capital_limit: Decimal,
+        capital_currency_unit: CurrencyUnit,
+        now: datetime,
+        max_age: timedelta,
+    ) -> int:
+        """Calculate only when source is ready and capital uses the same unit."""
+        if capital_currency_unit != self.currency_unit:
+            raise IPOImportError("Capital currency unit does not match offer currency unit")
+        verified_offer = self.to_order_offer(now, max_age)
+        return calculate_order_quantity(
+            verified_offer, available_capital, user_capital_limit
+        )
 
 
 def load_offer_json(payload: str) -> IPOOfferRecord:
