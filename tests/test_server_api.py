@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta, timezone
+
 from fastapi.testclient import TestClient
 
 from server.api import create_app
@@ -15,6 +17,7 @@ def make_client(tmp_path, api_key=API_KEY):
 
 
 def valid_payload(intent_id="api-ipo1-20261207"):
+    now = datetime.now(timezone.utc)
     return {
         "intent_id": intent_id,
         "offer": {
@@ -26,8 +29,8 @@ def valid_payload(intent_id="api-ipo1-20261207"):
             "source": {
                 "source_name": "Official announcement",
                 "source_reference": "official-notice-1",
-                "published_at": "2026-12-07T08:00:00Z",
-                "retrieved_at": "2026-12-07T08:30:00Z",
+                "published_at": (now - timedelta(seconds=30)).isoformat(),
+                "retrieved_at": (now - timedelta(seconds=10)).isoformat(),
                 "source_kind": "official",
                 "verification_status": "verified",
                 "reviewer_reference": "review-123",
@@ -37,7 +40,7 @@ def valid_payload(intent_id="api-ipo1-20261207"):
         "user_capital_limit": "500000",
         "buying_power": "400000",
         "capital_currency_unit": "IRR",
-        "max_source_age_seconds": 86400,
+        "max_source_age_seconds": 3600,
         "risk_limits": {
             "max_capital": "400000",
             "max_quantity": 100,
@@ -106,7 +109,7 @@ def test_history_endpoint_returns_audit_events(tmp_path):
 def test_stale_offer_is_blocked_without_persisting_order(tmp_path):
     client = make_client(tmp_path)
     payload = valid_payload("stale-offer")
-    payload["max_source_age_seconds"] = 1
+    payload["max_source_age_seconds"] = 0
     response = client.post("/v1/orders/drafts", json=payload, headers=headers())
     assert response.status_code == 422
     assert response.json()["detail"]["code"] == "ipo_analysis_blocked"
@@ -173,7 +176,6 @@ def test_missing_reviewer_reference_is_rejected(tmp_path):
     assert response.status_code == 422
     assert "reviewer_reference is required" in response.json()["detail"]
     assert client.get("/v1/orders/no-reviewer", headers=headers()).status_code == 404
-
 
 
 def test_monetary_json_numbers_are_rejected_instead_of_coerced(tmp_path):
