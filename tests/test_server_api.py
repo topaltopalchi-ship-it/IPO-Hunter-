@@ -110,6 +110,7 @@ def test_stale_offer_is_blocked_without_persisting_order(tmp_path):
     client = make_client(tmp_path)
     payload = valid_payload("stale-offer")
     payload["max_source_age_seconds"] = 1
+    payload["offer"]["source"]["published_at"] = "2020-01-01T00:00:00Z"
     payload["offer"]["source"]["retrieved_at"] = "2020-01-01T00:00:00Z"
     response = client.post("/v1/orders/drafts", json=payload, headers=headers())
     assert response.status_code == 422
