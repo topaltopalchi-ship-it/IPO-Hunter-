@@ -28,3 +28,30 @@ dispatches are not retried automatically.
 The 300 ms target is an engineering objective, not a guarantee. Network,
 broker, exchange, and event-source delays are outside the coordinator's
 control. No live order path is enabled by this change.
+
+## Mofid-specific integration decision
+
+Mofid's official public Telegram channel has described a broker-native Orbis
+feature for submitting an IPO purchase request outside market hours, with
+Mofid sending the order automatically during the supervisor-announced window.
+The EasyTrader channel also has an older notice saying automatic IPO order
+submission was unavailable after a rule change. These notices are historical
+and do not establish the feature's current availability for this account or
+current IPO rules. Confirm the current Orbis UI and terms directly with Mofid
+before relying on it.
+
+Preferred integration order:
+1. If the current Mofid Orbis app supports the broker-native IPO request for
+   this offer, IPO-Hunter should prepare the verified offer, quantity and
+   budget checks, then guide the user to review and submit that request in
+   Mofid. Track the request status only through an authorized documented path.
+2. Build a direct API adapter only if Mofid supplies written authorization
+   and official API documentation covering IPO orders, authentication,
+   idempotency, rate limits, and permitted automation.
+3. Do not copy private browser/mobile endpoints, harvest session tokens, or
+   automate undocumented APIs. Public code examples and reverse-engineered
+   endpoints are not proof of permission or a stable API.
+
+The 300 ms target remains relevant only to an officially authorized direct
+API dispatch path. It is not a requirement for broker-native scheduling,
+where Mofid controls the actual send time.
