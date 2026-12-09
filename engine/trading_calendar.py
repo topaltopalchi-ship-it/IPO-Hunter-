@@ -10,7 +10,7 @@ from datetime import date, datetime, time, timezone
 from enum import Enum
 from pathlib import Path
 import sqlite3
-from typing import Iterable
+from typing import Iterable, Mapping
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .market_data import Market, MarketDataError
@@ -68,8 +68,24 @@ class TradingSession:
 class TradingCalendarStore:
     """SQLite calendar keyed by market/date; records require source provenance."""
 
-    def __init__(self, database_path: str | Path):
+    def __init__(
+        self,
+        database_path: str | Path,
+        market_timezones: Mapping[Market, str] | None = None,
+    ):
         self.database_path = str(database_path)
+        configured = market_timezones or {market: DEFAULT_TIMEZONE for market in Market}
+        if not configured:
+            raise MarketDataError("at least one market timezone must be configured")
+        self.market_timezones: dict[Market, str] = {}
+        for market, timezone_name in configured.items():
+            if not isinstance(market, Market):
+                raise MarketDataError("timezone keys must be supported Market values")
+            try:
+                ZoneInfo(timezone_name)
+            except (ZoneInfoNotFoundError, TypeError) as exc:
+                raise MarketDataError("market timezone must be a valid IANA timezone") from exc
+            self.market_timezones[market] = timezone_name
         if self.database_path != ":memory:":
             Path(self.database_path).parent.mkdir(parents=True, exist_ok=True)
         self._initialize()
@@ -174,20 +190,27 @@ class TradingCalendarStore:
         """Classify a timestamp only against an explicit calendar row."""
         if now.tzinfo is None or now.utcoffset() is None:
             raise MarketDataError("now must be timezone-aware")
-        # Calendar lookup first uses the market's configured timezone. Without
-        # a date record, local date is intentionally not guessed from UTC.
-        candidates = self._market_timezones(market)
-        if len(candidates) != 1:
+        if not isinstance(market, Market):
+            raise MarketDataError("market must be a supported Market value")
+        timezone_name = self.market_timezones.get(market)
+        if timezone_name is None:
             return {"state": SessionState.UNKNOWN.value, "reason": "timezone_not_configured"}
-        tz = ZoneInfo(next(iter(candidates)))
+        tz = ZoneInfo(timezone_name)
         local_now = now.astimezone(tz)
         session = self.get(market, local_now.date())
         if session is None:
             return {
                 "state": SessionState.UNKNOWN.value,
                 "local_date": local_now.date().isoformat(),
-                "timezone": candidates[0],
+                "timezone": timezone_name,
                 "reason": "no_verified_calendar_record",
+            }
+        if session.timezone_name != timezone_name:
+            return {
+                "state": SessionState.UNKNOWN.value,
+                "local_date": local_now.date().isoformat(),
+                "timezone": timezone_name,
+                "reason": "calendar_timezone_mismatch",
             }
         if not session.is_trading_day:
             state = SessionState.HOLIDAY
@@ -211,12 +234,3 @@ class TradingCalendarStore:
             "observed_at": session.observed_at.isoformat(),
         }
 
-    def _market_timezones(self, market: Market) -> set[str]:
-        if not isinstance(market, Market):
-            raise MarketDataError("market must be a supported Market value")
-        with self._connect() as db:
-            rows = db.execute(
-                "SELECT DISTINCT timezone_name FROM trading_sessions WHERE market=?",
-                (market.value,),
-            ).fetchall()
-        return {row["timezone_name"] for row in rows}
