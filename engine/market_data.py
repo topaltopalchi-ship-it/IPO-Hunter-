@@ -241,6 +241,16 @@ class MarketDataStore:
                 )
         return len(rows)
 
+    def get_instrument(self, instrument_id: str) -> dict[str, Any] | None:
+        """Return the canonical instrument record used to validate analysis identity."""
+        with self._connect() as db:
+            row = db.execute(
+                """SELECT instrument_id,symbol,market,ins_code,isin,sector,active
+                   FROM instruments WHERE instrument_id=?""",
+                (instrument_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
     def ingest_daily_bars(
         self,
         bars: Iterable[DailyBar],
