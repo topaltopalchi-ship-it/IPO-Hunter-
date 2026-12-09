@@ -120,3 +120,19 @@ def test_provider_date_range_must_be_ordered(tmp_path):
         service.ingest(
             provider, start_day=date(2026, 12, 9), end_day=date(2026, 12, 8)
         )
+
+
+def test_provider_date_range_rejects_datetime_objects(tmp_path):
+    from datetime import datetime, timezone
+
+    store = MarketDataStore(tmp_path / "market.sqlite3")
+    provider = FixtureProvider(make_snapshot())
+    service = MarketDataIngestionService(
+        store, allowed_provider_names=("approved-fixture",)
+    )
+    with pytest.raises(ProviderError, match="not a datetime"):
+        service.ingest(
+            provider,
+            start_day=datetime(2026, 12, 8, tzinfo=timezone.utc),
+            end_day=date(2026, 12, 8),
+        )
