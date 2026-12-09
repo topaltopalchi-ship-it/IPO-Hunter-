@@ -62,3 +62,22 @@ No broker credentials or order endpoints belong in this read-only data layer.
 The tests use synthetic fixtures only and cover insertion, replay/idempotency,
 source revisions, provenance validation, instrument identity and invalid OHLCV.
 Live-source integration tests must be opt-in and must never be required for CI.
+
+
+## Retrieval freshness gate
+
+`get_data_status(instrument_id, as_of, max_age)` reports the retrieval age
+of the newest stored bar and returns `fresh`, `stale`, or
+`future_timestamp`. It returns `None` when no bar exists. The caller must
+choose a suitable `max_age` for the provider and data frequency.
+
+This is deliberately a retrieval-freshness check, not a trading-calendar
+check: a snapshot fetched recently may still contain the previous session's
+last bar during a market holiday or source delay. Exchange calendar and
+expected-session validation are a separate milestone. A future retrieval
+timestamp is never marked fresh.
+
+`get_quality_issues(limit)` exposes persisted quality warnings in newest-first
+order so dashboards and downstream gates can inspect revisions. Downstream
+analysis must explicitly block stale or future-dated data rather than treating
+a stale record as current.
