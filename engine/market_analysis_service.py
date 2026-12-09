@@ -45,11 +45,33 @@ class MarketAnalysisService:
         if isinstance(max_age_days, bool) or not isinstance(max_age_days, int) or max_age_days < 0:
             raise MarketDataError("max_age_days must be a non-negative integer")
 
+        # Never trust a caller-supplied ticker label over the canonical catalogue.
+        instrument = self.store.get_instrument(instrument_id)
+        if instrument is None:
+            raise MarketDataError(f"Unknown instrument: {instrument_id}")
+        if not instrument["active"]:
+            raise MarketDataError(f"Inactive instrument cannot be analyzed: {instrument_id}")
+        if instrument["symbol"].strip() != symbol.strip():
+            raise MarketDataError(
+                f"Symbol mismatch for {instrument_id}: expected {instrument['symbol']!r}"
+            )
+
         # Retrieval freshness and exchange-calendar age are separate gates.
         freshness = self.store.require_fresh_data(
             instrument_id, as_of=as_of, max_age=max_age
         )
         stored = self.store.get_daily_bars(instrument_id)
+        if not stored:
+            raise MarketDataError(f"No daily candles are available for {instrument_id}")
+
+        # A unit change (e.g. IRR to IRT) inside the lookback series makes
+        # price indicators incomparable. Fail closed instead of mixing scales.
+        price_units = {row["price_unit"] for row in stored}
+        if len(price_units) != 1:
+            raise MarketDataError(
+                f"Mixed price units for {instrument_id}: {sorted(price_units)}"
+            )
+
         candles = [
             Candle(
                 day=date.fromisoformat(row["trading_day"]),
@@ -61,9 +83,6 @@ class MarketAnalysisService:
             )
             for row in stored
         ]
-        if not candles:
-            raise MarketDataError(f"No daily candles are available for {instrument_id}")
-
         try:
             technical = analyze_symbol(
                 symbol,
