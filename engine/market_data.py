@@ -388,7 +388,7 @@ class MarketDataStore:
             "parser_version": row["parser_version"],
             "payload_sha256": row["payload_sha256"],
             "age_seconds": age_seconds,
-            "is_fresh": 0 <= age <= max_age,
+            "is_fresh": timedelta(0) <= age <= max_age,
             "status": (
                 "future_timestamp" if age < timedelta(0)
                 else "fresh" if age <= max_age
