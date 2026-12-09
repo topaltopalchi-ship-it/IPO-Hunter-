@@ -6,7 +6,7 @@ Concrete adapters must be separately reviewed and explicitly allowlisted.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from typing import Any, Mapping, Protocol, Sequence
 
 from .market_data import (
@@ -108,10 +108,10 @@ class MarketDataIngestionService:
             raise ProviderError("Provider name is required")
         if name not in self.allowed_provider_names:
             raise ProviderError(f"Provider is not allowlisted: {name}")
-        if not isinstance(start_day, date) or isinstance(start_day, type(None)):
-            raise ProviderError("start_day must be a date")
-        if not isinstance(end_day, date) or isinstance(end_day, type(None)):
-            raise ProviderError("end_day must be a date")
+        if not isinstance(start_day, date) or isinstance(start_day, datetime):
+            raise ProviderError("start_day must be a date, not a datetime")
+        if not isinstance(end_day, date) or isinstance(end_day, datetime):
+            raise ProviderError("end_day must be a date, not a datetime")
         if start_day > end_day:
             raise ProviderError("start_day cannot be after end_day")
 
