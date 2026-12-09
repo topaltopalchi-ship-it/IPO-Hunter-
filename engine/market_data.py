@@ -396,6 +396,27 @@ class MarketDataStore:
             ),
         }
 
+    def require_fresh_data(
+        self,
+        instrument_id: str,
+        *,
+        as_of: datetime,
+        max_age: timedelta,
+    ) -> dict[str, Any]:
+        """Fail closed unless a recent source snapshot exists for the symbol."""
+        status = self.get_data_status(
+            instrument_id, as_of=as_of, max_age=max_age
+        )
+        if status is None:
+            raise MarketDataError(
+                f"No market data is available for instrument {instrument_id}"
+            )
+        if not status["is_fresh"]:
+            raise MarketDataError(
+                f"Market data for {instrument_id} is not fresh: {status['status']}"
+            )
+        return status
+
     def get_quality_issues(self, *, limit: int = 100) -> list[dict[str, Any]]:
         """Return recent persisted data-quality warnings and errors."""
         if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
