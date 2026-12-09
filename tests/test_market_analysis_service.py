@@ -104,3 +104,60 @@ def test_market_analysis_service_requires_explicit_exchange_date(tmp_path):
             market_date=datetime(2026, 3, 1, tzinfo=timezone.utc),
             max_age=timedelta(hours=1),
         )
+
+
+
+def test_market_analysis_service_rejects_caller_symbol_mismatch(tmp_path):
+    store, market_date, retrieved_at = build_store(tmp_path)
+    with pytest.raises(MarketDataError, match="Symbol mismatch"):
+        MarketAnalysisService(store).analyze(
+            "instrument-1", "WRONG",
+            as_of=retrieved_at + timedelta(minutes=1),
+            market_date=market_date,
+            max_age=timedelta(hours=1),
+        )
+
+
+def test_market_analysis_service_rejects_inactive_instrument(tmp_path):
+    store, market_date, retrieved_at = build_store(tmp_path)
+    store.upsert_instruments([
+        Instrument("instrument-1", "TEST", Market.BORSE, active=False)
+    ])
+    with pytest.raises(MarketDataError, match="Inactive instrument"):
+        MarketAnalysisService(store).analyze(
+            "instrument-1", "TEST",
+            as_of=retrieved_at + timedelta(minutes=1),
+            market_date=market_date,
+            max_age=timedelta(hours=1),
+        )
+
+
+def test_market_analysis_service_rejects_mixed_price_units(tmp_path):
+    store, market_date, retrieved_at = build_store(tmp_path)
+    source = SourceProvenance(
+        "fixture", "fixture://mixed-unit-row",
+        retrieved_at + timedelta(seconds=10), parser_version="test-1",
+    )
+    store.ingest_daily_bars(
+        [DailyBar(
+            instrument_id="instrument-1",
+            trading_day=market_date + timedelta(days=1),
+            open=Decimal("190"),
+            high=Decimal("192"),
+            low=Decimal("189"),
+            close=Decimal("191"),
+            volume=2000,
+            traded_value=None,
+            price_unit=PriceUnit.IRT,
+            source=source,
+        )],
+        raw_payload={"mixed_unit": True},
+        source=source,
+    )
+    with pytest.raises(MarketDataError, match="Mixed price units"):
+        MarketAnalysisService(store).analyze(
+            "instrument-1", "TEST",
+            as_of=retrieved_at + timedelta(minutes=1),
+            market_date=market_date + timedelta(days=1),
+            max_age=timedelta(hours=1),
+        )
