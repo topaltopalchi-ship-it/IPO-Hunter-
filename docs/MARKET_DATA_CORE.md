@@ -81,3 +81,11 @@ timestamp is never marked fresh.
 order so dashboards and downstream gates can inspect revisions. Downstream
 analysis must explicitly block stale or future-dated data rather than treating
 a stale record as current.
+
+
+`require_fresh_data(instrument_id, as_of, max_age)` is the fail-closed
+entry point for downstream analysis. It raises `MarketDataError` when no
+bar exists, the retrieval timestamp is in the future, or the source snapshot
+is older than the caller's explicit freshness threshold. Analysis services
+must call this gate before consuming market bars; a missing threshold is not
+silently defaulted.
