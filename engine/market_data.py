@@ -6,7 +6,7 @@ services. Live provider adapters must be reviewed and connected separately.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from enum import Enum
 import hashlib
@@ -87,9 +87,15 @@ class Instrument:
     active: bool = True
 
     def validate(self) -> None:
-        if not self.instrument_id.strip() or not self.symbol.strip():
-            raise MarketDataError("Instrument ID and symbol are required")
-        if self.ins_code is not None and not self.ins_code.isdigit():
+        if not isinstance(self.instrument_id, str) or not self.instrument_id.strip():
+            raise MarketDataError("Instrument ID is required")
+        if not isinstance(self.symbol, str) or not self.symbol.strip():
+            raise MarketDataError("Symbol is required")
+        if not isinstance(self.market, Market):
+            raise MarketDataError("market must be a supported Market value")
+        if self.ins_code is not None and (
+            not isinstance(self.ins_code, str) or not self.ins_code.isdigit()
+        ):
             raise MarketDataError("ins_code must contain digits only")
 
 
@@ -107,8 +113,14 @@ class DailyBar:
     source: SourceProvenance
 
     def validate(self) -> None:
-        if not self.instrument_id.strip():
+        if not isinstance(self.instrument_id, str) or not self.instrument_id.strip():
             raise MarketDataError("instrument_id is required")
+        if not isinstance(self.trading_day, date) or isinstance(self.trading_day, datetime):
+            raise MarketDataError("trading_day must be a date")
+        if not isinstance(self.price_unit, PriceUnit):
+            raise MarketDataError("price_unit must be IRR or IRT")
+        if not isinstance(self.source, SourceProvenance):
+            raise MarketDataError("source provenance is required")
         prices = {
             "open": _decimal(self.open, "open"),
             "high": _decimal(self.high, "high"),
@@ -332,3 +344,67 @@ class MarketDataStore:
     def snapshot_count(self) -> int:
         with self._connect() as db:
             return int(db.execute("SELECT COUNT(*) FROM raw_snapshots").fetchone()[0])
+
+    def get_data_status(
+        self,
+        instrument_id: str,
+        *,
+        as_of: datetime,
+        max_age: timedelta,
+    ) -> dict[str, Any] | None:
+        """Return retrieval freshness for the newest stored bar.
+
+        Freshness measures how recently the source snapshot was retrieved,
+        not whether the exchange has published a newer trading session.
+        The caller must choose a source- and market-appropriate max_age.
+        """
+        checked_at = _timestamp(as_of, "as_of")
+        if not isinstance(max_age, timedelta) or max_age <= timedelta(0):
+            raise MarketDataError("max_age must be a positive timedelta")
+        with self._connect() as db:
+            row = db.execute(
+                """SELECT b.instrument_id,b.trading_day,b.source_snapshot_id,
+                          s.source_name,s.source_reference,s.retrieved_at,
+                          s.published_at,s.parser_version,s.payload_sha256
+                   FROM daily_bars AS b
+                   JOIN raw_snapshots AS s ON s.snapshot_id=b.source_snapshot_id
+                   WHERE b.instrument_id=?
+                   ORDER BY b.trading_day DESC LIMIT 1""",
+                (instrument_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        retrieved_at = datetime.fromisoformat(row["retrieved_at"])
+        age = checked_at - _timestamp(retrieved_at, "retrieved_at")
+        age_seconds = age.total_seconds()
+        return {
+            "instrument_id": row["instrument_id"],
+            "trading_day": row["trading_day"],
+            "source_snapshot_id": row["source_snapshot_id"],
+            "source_name": row["source_name"],
+            "source_reference": row["source_reference"],
+            "retrieved_at": row["retrieved_at"],
+            "published_at": row["published_at"],
+            "parser_version": row["parser_version"],
+            "payload_sha256": row["payload_sha256"],
+            "age_seconds": age_seconds,
+            "is_fresh": 0 <= age <= max_age,
+            "status": (
+                "future_timestamp" if age < timedelta(0)
+                else "fresh" if age <= max_age
+                else "stale"
+            ),
+        }
+
+    def get_quality_issues(self, *, limit: int = 100) -> list[dict[str, Any]]:
+        """Return recent persisted data-quality warnings and errors."""
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+            raise MarketDataError("limit must be a positive integer")
+        with self._connect() as db:
+            rows = db.execute(
+                """SELECT issue_id,snapshot_id,severity,code,message,
+                          instrument_id,trading_day,created_at
+                   FROM data_quality_log ORDER BY issue_id DESC LIMIT ?""",
+                (limit,),
+            ).fetchall()
+        return [dict(row) for row in rows]
