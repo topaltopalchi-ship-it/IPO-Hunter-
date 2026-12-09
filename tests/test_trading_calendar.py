@@ -28,7 +28,7 @@ def test_missing_calendar_row_fails_closed_as_unknown(tmp_path):
         Market.BORSE, datetime(2026, 12, 9, 8, tzinfo=timezone.utc)
     )
     assert result["state"] == SessionState.UNKNOWN.value
-    assert result["reason"] == "timezone_not_configured"
+    assert result["reason"] == "no_verified_calendar_record"
 
 
 def test_calendar_upsert_and_idempotent_replay(tmp_path):
@@ -88,3 +88,40 @@ def test_holiday_cannot_have_session_times():
             Market.BORSE, date(2026, 12, 9), False, "Asia/Tehran",
             time(9), None, "src", "ref", datetime.now(timezone.utc)
         ).validate()
+
+
+def test_timezone_is_configured_without_calendar_rows(tmp_path):
+    store = TradingCalendarStore(tmp_path / "calendar.sqlite3")
+    result = store.classify(
+        Market.BORSE, datetime(2026, 12, 9, 8, tzinfo=timezone.utc)
+    )
+    assert result["state"] == "unknown"
+    assert result["local_date"] == "2026-12-09"
+    assert result["timezone"] == "Asia/Tehran"
+    assert result["reason"] == "no_verified_calendar_record"
+
+
+def test_rejects_calendar_timezone_different_from_market_configuration(tmp_path):
+    store = TradingCalendarStore(
+        tmp_path / "calendar.sqlite3",
+        market_timezones={Market.BORSE: "Asia/Tehran"},
+    )
+    wrong_zone = TradingSession(
+        Market.BORSE, date(2026, 12, 9), True, "UTC",
+        time(9), time(12, 30), "reviewed-calendar", "ref",
+        datetime(2026, 12, 8, 10, tzinfo=timezone.utc),
+    )
+    store.upsert_many([wrong_zone])
+    result = store.classify(
+        Market.BORSE, datetime(2026, 12, 9, 6, tzinfo=timezone.utc)
+    )
+    assert result["state"] == "unknown"
+    assert result["reason"] == "calendar_timezone_mismatch"
+
+
+def test_rejects_invalid_market_timezone_configuration(tmp_path):
+    with pytest.raises(MarketDataError, match="IANA"):
+        TradingCalendarStore(
+            tmp_path / "calendar.sqlite3",
+            market_timezones={Market.BORSE: "Mars/Tehran"},
+        )
