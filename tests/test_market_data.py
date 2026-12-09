@@ -128,3 +128,75 @@ def test_provenance_requires_timezone_and_ordered_timestamps():
 def test_instrument_code_must_be_numeric():
     with pytest.raises(MarketDataError, match="digits"):
         Instrument("id", "SYM", Market.BORSE, ins_code="12x").validate()
+
+
+def test_data_status_reports_fresh_stale_and_future_retrieval(tmp_path):
+    from datetime import timedelta
+
+    store = setup_store(tmp_path)
+    src = source()
+    store.ingest_daily_bars([bar(src)], raw_payload={"v": 1}, source=src)
+
+    fresh = store.get_data_status(
+        "ins-1",
+        as_of=datetime.fromisoformat("2026-12-08T10:05:00+00:00"),
+        max_age=timedelta(minutes=10),
+    )
+    assert fresh["status"] == "fresh"
+    assert fresh["is_fresh"] is True
+
+    stale = store.get_data_status(
+        "ins-1",
+        as_of=datetime.fromisoformat("2026-12-08T11:00:00+00:00"),
+        max_age=timedelta(minutes=10),
+    )
+    assert stale["status"] == "stale"
+    assert stale["is_fresh"] is False
+
+    future = store.get_data_status(
+        "ins-1",
+        as_of=datetime.fromisoformat("2026-12-08T09:00:00+00:00"),
+        max_age=timedelta(minutes=10),
+    )
+    assert future["status"] == "future_timestamp"
+    assert future["is_fresh"] is False
+
+
+def test_data_status_returns_none_when_symbol_has_no_bars(tmp_path):
+    from datetime import timedelta
+
+    store = setup_store(tmp_path)
+    assert store.get_data_status(
+        "ins-1",
+        as_of=datetime.fromisoformat("2026-12-08T10:00:00+00:00"),
+        max_age=timedelta(minutes=5),
+    ) is None
+
+
+def test_data_status_rejects_naive_time_and_invalid_age(tmp_path):
+    from datetime import timedelta
+
+    store = setup_store(tmp_path)
+    with pytest.raises(MarketDataError, match="timezone-aware"):
+        store.get_data_status(
+            "ins-1", as_of=datetime(2026, 12, 8),
+            max_age=timedelta(minutes=5),
+        )
+    with pytest.raises(MarketDataError, match="positive timedelta"):
+        store.get_data_status(
+            "ins-1",
+            as_of=datetime.now(timezone.utc),
+            max_age=timedelta(0),
+        )
+
+
+def test_daily_bar_rejects_unknown_price_unit():
+    src = source()
+    candidate = bar(src)
+    invalid = DailyBar(
+        candidate.instrument_id, candidate.trading_day,
+        candidate.open, candidate.high, candidate.low, candidate.close,
+        candidate.volume, candidate.traded_value, "RIAL", src,
+    )
+    with pytest.raises(MarketDataError, match="IRR or IRT"):
+        invalid.validate()
