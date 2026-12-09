@@ -47,7 +47,7 @@ def build_store(tmp_path, *, count=60, retrieved_at=None):
 def test_market_analysis_service_runs_end_to_end_from_persisted_bars(tmp_path):
     store, market_date, retrieved_at = build_store(tmp_path)
     result = MarketAnalysisService(store).analyze(
-        "instrument-1", "test",
+        "instrument-1", "TEST",
         as_of=retrieved_at + timedelta(minutes=1),
         market_date=market_date,
         max_age=timedelta(hours=1),
