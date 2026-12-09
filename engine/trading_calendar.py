@@ -179,7 +179,7 @@ class TradingCalendarStore:
         candidates = self._market_timezones(market)
         if len(candidates) != 1:
             return {"state": SessionState.UNKNOWN.value, "reason": "timezone_not_configured"}
-        tz = ZoneInfo(candidates[0])
+        tz = ZoneInfo(next(iter(candidates)))
         local_now = now.astimezone(tz)
         session = self.get(market, local_now.date())
         if session is None:
