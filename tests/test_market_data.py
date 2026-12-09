@@ -200,3 +200,30 @@ def test_daily_bar_rejects_unknown_price_unit():
     )
     with pytest.raises(MarketDataError, match="IRR or IRT"):
         invalid.validate()
+
+
+def test_require_fresh_data_fails_closed_for_missing_or_stale_data(tmp_path):
+    from datetime import timedelta
+
+    store = setup_store(tmp_path)
+    checked_at = datetime.fromisoformat("2026-12-08T10:00:00+00:00")
+    with pytest.raises(MarketDataError, match="No market data"):
+        store.require_fresh_data(
+            "ins-1", as_of=checked_at, max_age=timedelta(minutes=5)
+        )
+
+    src = source()
+    store.ingest_daily_bars([bar(src)], raw_payload={"v": 1}, source=src)
+    fresh = store.require_fresh_data(
+        "ins-1",
+        as_of=datetime.fromisoformat("2026-12-08T10:02:00+00:00"),
+        max_age=timedelta(minutes=5),
+    )
+    assert fresh["is_fresh"] is True
+
+    with pytest.raises(MarketDataError, match="not fresh: stale"):
+        store.require_fresh_data(
+            "ins-1",
+            as_of=datetime.fromisoformat("2026-12-08T11:00:00+00:00"),
+            max_age=timedelta(minutes=5),
+        )
