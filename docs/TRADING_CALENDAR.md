@@ -10,6 +10,8 @@ the timestamp at which the record was observed.
 - No holiday is inferred from a generic weekend rule.
 - A missing date record returns `unknown`; it must not authorize order dispatch.
 - A verified holiday returns `holiday`.
+- Market timezones are explicit store configuration (default `Asia/Tehran` for known Iranian markets), independent of calendar rows; deployments can override them.
+- A calendar row whose timezone conflicts with the configured market timezone returns `unknown` and cannot authorize an order.
 - Session state is calculated in the configured local timezone, not the device timezone.
 - Session hours are supplied by the calendar publisher; they are not hardcoded.
 - Calendar data must be reviewed for publisher authority, coverage, revision policy,
