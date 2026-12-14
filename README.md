@@ -39,6 +39,7 @@ Key implementation files:
 - `Dockerfile`, `docker-compose.yml`, and `docs/DOCKER_DEPLOYMENT.md` — non-root container packaging, loopback-only exposure, persistent SQLite volume, and deployment hardening checklist.
 - `docs/CLOCK_AND_SCHEDULER.md` — clock offset estimation, freshness, uncertainty, and schedule decisions.
 - `docs/REFERENCE_REPOSITORIES_REVIEW.md` — static review of three public Mofid automation repositories.
+- `docs/EASYTRADER_INTEGRATION_GATE.md` — current EasyTrader research findings, authorization blockers, and safe fixture-only next step.
 - `.github/workflows/python-tests.yml` — automated Python test workflow.
 
 Planned components:
