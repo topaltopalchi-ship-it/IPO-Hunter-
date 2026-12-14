@@ -403,7 +403,11 @@ class LocalOrderDatabase(context: Context) :
         const val STATUS_LOCAL_APPROVED = "LOCAL_APPROVED"
         const val STATUS_LOCAL_ARMED = "LOCAL_ARMED"
 
-        private const val BACKUP_FORMAT = "IPO_HUNTER_LOCAL_BACKUP"\n        private const val BACKUP_SCHEMA_VERSION = 1\n        private const val MAX_BACKUP_CHARS = 5_000_000\n        private const val MAX_BACKUP_RECORDS = 10_000\n        private const val DATABASE_NAME = "ipo_hunter_local.db"
+        private const val BACKUP_FORMAT = "IPO_HUNTER_LOCAL_BACKUP"
+        private const val BACKUP_SCHEMA_VERSION = 1
+        private const val MAX_BACKUP_CHARS = 5_000_000
+        private const val MAX_BACKUP_RECORDS = 10_000
+        private const val DATABASE_NAME = "ipo_hunter_local.db"
         private const val DATABASE_VERSION = 2
         private const val TABLE_DRAFTS = "order_drafts"
         private const val TABLE_AUDIT = "order_audit_events"
