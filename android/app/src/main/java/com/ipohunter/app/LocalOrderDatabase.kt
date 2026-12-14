@@ -22,9 +22,14 @@ class LocalOrderDatabase(context: Context) :
     SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
 
     override fun onCreate(db: SQLiteDatabase) {
+        createDraftTable(db)
+        createAuditTable(db)
+    }
+
+    private fun createDraftTable(db: SQLiteDatabase) {
         db.execSQL(
             """
-            CREATE TABLE $TABLE_DRAFTS (
+            CREATE TABLE IF NOT EXISTS $TABLE_DRAFTS (
                 id TEXT PRIMARY KEY NOT NULL,
                 symbol TEXT NOT NULL,
                 currency TEXT NOT NULL,
@@ -38,11 +43,30 @@ class LocalOrderDatabase(context: Context) :
             )
             """.trimIndent()
         )
-        db.execSQL("CREATE INDEX idx_drafts_created_at ON $TABLE_DRAFTS(created_at DESC)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_drafts_created_at ON $TABLE_DRAFTS(created_at DESC)")
+    }
+
+    private fun createAuditTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TABLE_AUDIT (
+                event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                intent_id TEXT NOT NULL,
+                from_status TEXT,
+                to_status TEXT NOT NULL,
+                actor TEXT NOT NULL,
+                occurred_at INTEGER NOT NULL,
+                reason TEXT NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_local_audit_intent ON $TABLE_AUDIT(intent_id, event_id)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Keep existing drafts. Future schema changes must use explicit migrations.
+        if (oldVersion < 2) {
+            createAuditTable(db)
+        }
     }
 
     fun saveDraft(draft: LocalOrderDraft) {
@@ -59,14 +83,130 @@ class LocalOrderDatabase(context: Context) :
             put("status", draft.status)
         }
         writableDatabase.insertOrThrow(TABLE_DRAFTS, null, values)
+        recordEvent(
+            draft.id, null, draft.status, "local-device",
+            draft.createdAt, "draft_created_on_device"
+        )
+    }
+
+    /**
+     * Records the user's one-time local approval and arms the draft.
+     * This is device-local bookkeeping only; it never contacts a server or broker.
+     */
+    fun approveAndArm(intentId: String, actor: String = "local-device-user"): Boolean {
+        if (intentId.isBlank() || actor.isBlank()) return false
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val currentStatus = db.query(
+                TABLE_DRAFTS,
+                arrayOf("status"),
+                "id = ?",
+                arrayOf(intentId),
+                null,
+                null,
+                null,
+                "1"
+            ).use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+            if (currentStatus != STATUS_LOCAL_DRAFT) return false
+
+            val now = System.currentTimeMillis()
+            val approvedValues = ContentValues().apply {
+                put("status", STATUS_LOCAL_APPROVED)
+            }
+            val changed = db.update(
+                TABLE_DRAFTS,
+                approvedValues,
+                "id = ? AND status = ?",
+                arrayOf(intentId, STATUS_LOCAL_DRAFT)
+            )
+            if (changed != 1) return false
+
+            insertAudit(db, intentId, STATUS_LOCAL_DRAFT, STATUS_LOCAL_APPROVED,
+                actor, now, "user_confirmed_order")
+            val armedValues = ContentValues().apply {
+                put("status", STATUS_LOCAL_ARMED)
+            }
+            val armedChanged = db.update(
+                TABLE_DRAFTS,
+                armedValues,
+                "id = ? AND status = ?",
+                arrayOf(intentId, STATUS_LOCAL_APPROVED)
+            )
+            if (armedChanged != 1) return false
+
+            insertAudit(db, intentId, STATUS_LOCAL_APPROVED, STATUS_LOCAL_ARMED,
+                actor, now, "armed_locally_not_submitted")
+            db.setTransactionSuccessful()
+            return true
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun recordEvent(
+        intentId: String,
+        fromStatus: String?,
+        toStatus: String,
+        actor: String,
+        occurredAt: Long,
+        reason: String
+    ) {
+        insertAudit(writableDatabase, intentId, fromStatus, toStatus, actor, occurredAt, reason)
+    }
+
+    private fun insertAudit(
+        db: SQLiteDatabase,
+        intentId: String,
+        fromStatus: String?,
+        toStatus: String,
+        actor: String,
+        occurredAt: Long,
+        reason: String
+    ) {
+        val values = ContentValues().apply {
+            put("intent_id", intentId)
+            if (fromStatus == null) putNull("from_status") else put("from_status", fromStatus)
+            put("to_status", toStatus)
+            put("actor", actor)
+            put("occurred_at", occurredAt)
+            put("reason", reason)
+        }
+        db.insertOrThrow(TABLE_AUDIT, null, values)
+    }
+
+    fun getAuditHistory(intentId: String): List<String> {
+        val events = mutableListOf<String>()
+        readableDatabase.query(
+            TABLE_AUDIT,
+            arrayOf("from_status", "to_status", "actor", "occurred_at", "reason"),
+            "intent_id = ?",
+            arrayOf(intentId),
+            null,
+            null,
+            "event_id ASC"
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val from = if (cursor.isNull(0)) "—" else cursor.getString(0)
+                events += "$from → ${cursor.getString(1)} · ${cursor.getString(2)} · ${cursor.getLong(3)} · ${cursor.getString(4)}"
+            }
+        }
+        return events
     }
 
     fun deleteDraft(id: String): Int {
-        return writableDatabase.delete(
-            TABLE_DRAFTS,
-            "id = ?",
-            arrayOf(id)
-        )
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete(TABLE_AUDIT, "intent_id = ?", arrayOf(id))
+            val deleted = db.delete(TABLE_DRAFTS, "id = ?", arrayOf(id))
+            db.setTransactionSuccessful()
+            return deleted
+        } finally {
+            db.endTransaction()
+        }
     }
 
     fun getRecentDrafts(limit: Int = 100): List<LocalOrderDraft> {
@@ -104,8 +244,13 @@ class LocalOrderDatabase(context: Context) :
     }
 
     companion object {
+        const val STATUS_LOCAL_DRAFT = "LOCAL_DRAFT"
+        const val STATUS_LOCAL_APPROVED = "LOCAL_APPROVED"
+        const val STATUS_LOCAL_ARMED = "LOCAL_ARMED"
+
         private const val DATABASE_NAME = "ipo_hunter_local.db"
-        private const val DATABASE_VERSION = 1
+        private const val DATABASE_VERSION = 2
         private const val TABLE_DRAFTS = "order_drafts"
+        private const val TABLE_AUDIT = "order_audit_events"
     }
 }
