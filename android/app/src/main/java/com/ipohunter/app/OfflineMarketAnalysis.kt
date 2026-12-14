@@ -29,8 +29,7 @@ import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 
-private const val MARKET_PREFS = "offline_market_data"
-private const val MARKET_CSV_KEY = "imported_candles_csv"
+private const val MARKET_CSV_FILE = "market_candles.csv"
 private const val MAX_MARKET_CSV_CHARS = 20_000_000
 
 data class DailyCandle(
@@ -196,8 +195,7 @@ object OfflineStockAnalyzer {
 @Composable
 fun OfflineMarketAnalysisScreen() {
     val context = LocalContext.current
-    val preferences = remember(context) { context.getSharedPreferences(MARKET_PREFS, android.content.Context.MODE_PRIVATE) }
-    var csv by remember { mutableStateOf(preferences.getString(MARKET_CSV_KEY, null).orEmpty()) }
+    var csv by remember(context) { mutableStateOf(runCatching { context.openFileInput(MARKET_CSV_FILE).bufferedReader(Charsets.UTF_8).use { it.readText() } }.getOrDefault("")) }
     var message by remember { mutableStateOf("برای تحلیل، فایل تاریخچه قیمت نمادها را وارد کنید.") }
     var results by remember(csv) {
         mutableStateOf(runCatching { if (csv.isBlank()) emptyList() else OfflineStockAnalyzer.analyze(OfflineStockAnalyzer.parseCsv(csv)) }.getOrElse { emptyList() })
@@ -212,7 +210,7 @@ fun OfflineMarketAnalysisScreen() {
                 require(imported.length <= MAX_MARKET_CSV_CHARS) { "حجم فایل بیش از ۲۰ مگابایت است." }
                 val parsed = OfflineStockAnalyzer.parseCsv(imported)
                 csv = imported
-                preferences.edit().putString(MARKET_CSV_KEY, imported).apply()
+                context.openFileOutput(MARKET_CSV_FILE, android.content.Context.MODE_PRIVATE).bufferedWriter(Charsets.UTF_8).use { it.write(imported) }
                 results = OfflineStockAnalyzer.analyze(parsed)
                 val symbols = parsed.map { it.symbol }.distinct().size
                 message = "$symbols نماد و ${parsed.size} ردیف داده وارد شد؛ تحلیل روی گوشی انجام شد."
@@ -230,7 +228,7 @@ fun OfflineMarketAnalysisScreen() {
             OutlinedButton(onClick = {
                 csv = ""
                 results = emptyList()
-                preferences.edit().remove(MARKET_CSV_KEY).apply()
+                context.deleteFile(MARKET_CSV_FILE)
                 message = "داده‌های واردشده از حافظه برنامه پاک شد."
             }, enabled = csv.isNotBlank()) { Text("پاک‌کردن داده‌ها") }
         }
