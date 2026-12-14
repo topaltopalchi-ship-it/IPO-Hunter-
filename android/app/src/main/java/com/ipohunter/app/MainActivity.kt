@@ -72,6 +72,7 @@ private fun CompositionRtl(content: @Composable () -> Unit) {
 private enum class AppTab(val title: String, val marker: String) {
     HOME("خانه", "⌂"),
     OFFERS("عرضه‌ها", "◈"),
+    ANALYSIS("تحلیل بازار", "⌁"),
     PLANNER("محاسبه خرید", "٪"),
     ORDERS("سفارش‌ها", "≡"),
     SETTINGS("تنظیمات", "⚙")
@@ -107,6 +108,7 @@ private fun IPOHunterApp() {
             when (AppTab.entries[selectedTab]) {
                 AppTab.HOME -> HomeScreen()
                 AppTab.OFFERS -> OffersScreen()
+                AppTab.ANALYSIS -> OfflineMarketAnalysisScreen()
                 AppTab.PLANNER -> OrderPlannerScreen(orderDatabase) { orderRefreshKey++ }
                 AppTab.ORDERS -> OrdersScreen(orderDatabase, orderRefreshKey) { orderRefreshKey++ }
                 AppTab.SETTINGS -> SettingsScreen()
