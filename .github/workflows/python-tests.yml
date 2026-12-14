@@ -2,9 +2,9 @@ name: Python tests
 
 on:
   push:
-    branches: [main, feature/market-intelligence-foundation]
+    branches: [main, feature/market-intelligence-foundation, feature/instant-ipo-rebuy-preapproval]
   pull_request:
-    branches: [main]
+    branches: [main, feature/market-intelligence-foundation]
 
 jobs:
   test:
