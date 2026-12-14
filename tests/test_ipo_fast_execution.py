@@ -18,6 +18,7 @@ def prepared(**overrides):
         validated=True,
         source_verified=True,
         user_approved=True,
+        armed=True,
     )
     values.update(overrides)
     return PreparedIPOOrder(**values)
@@ -35,6 +36,18 @@ def test_dispatch_handoff_records_latency_and_idempotency_key():
     assert seen == [("IPO1", "ipo-2026-user-1")]
     assert receipt.latency_ms >= 0
     assert receipt.within_target is (receipt.latency_ms < 300)
+
+
+def test_unarmed_order_never_dispatches_even_when_other_checks_pass():
+    called = []
+    with pytest.raises(FastIPOError, match="ARMED"):
+        FastIPOCoordinator().on_offer_started(
+            prepared(armed=False),
+            detected_at=datetime.now(timezone.utc),
+            dispatcher=lambda *_: called.append(True),
+            broker_api_authorized=True,
+        )
+    assert called == []
 
 
 @pytest.mark.parametrize(
