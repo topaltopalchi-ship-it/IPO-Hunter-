@@ -3,8 +3,6 @@ package com.ipohunter.app
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
@@ -39,16 +37,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import java.math.BigDecimal
 import java.math.BigInteger
 import java.math.RoundingMode
-import java.net.HttpURLConnection
-import java.net.URI
-import java.net.URL
-import org.json.JSONObject
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -561,132 +554,47 @@ private fun csvCell(value: String): String {
     return "\"" + safeValue.replace("\"", "\"\"") + "\""
 }
 
-private const val SERVER_PREFS_NAME = "ipo_hunter_server_settings"
-private const val SERVER_BASE_URL_KEY = "base_url"
-
 @Composable
 private fun SettingsScreen() {
     val context = LocalContext.current
-    val preferences = remember(context) {
-        context.getSharedPreferences(SERVER_PREFS_NAME, Context.MODE_PRIVATE)
+    val database = remember(context) { LocalOrderDatabase(context) }
+    val drafts = remember(context) { database.getRecentDrafts(limit = 500) }
+    val armedCount = drafts.count {
+        it.status == LocalOrderDatabase.STATUS_LOCAL_ARMED
     }
-    var serverUrl by remember {
-        mutableStateOf(preferences.getString(SERVER_BASE_URL_KEY, "") ?: "")
-    }
-    var connectionMessage by remember { mutableStateOf("هنوز اتصال سرور آزمایش نشده است.") }
-    var isTesting by remember { mutableStateOf(false) }
+    val draftCount = drafts.size
 
     PageColumn {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("تنظیمات", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text("نشانی سرور آزمایشی", fontWeight = FontWeight.SemiBold)
-            OutlinedTextField(
-                value = serverUrl,
-                onValueChange = { serverUrl = it.trim() },
-                label = { Text("نشانی پایه HTTPS سرور") },
-                placeholder = { Text("https://api.example.com") },
+            Card(
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
-            )
-            Button(
-                onClick = {
-                    val normalized = normalizeServerBaseUrl(serverUrl)
-                    if (normalized == null) {
-                        connectionMessage = "نشانی نامعتبر است؛ فقط HTTPS معتبر پذیرفته می‌شود."
-                    } else {
-                        serverUrl = normalized
-                        preferences.edit().putString(SERVER_BASE_URL_KEY, normalized).apply()
-                        connectionMessage = "نشانی سرور روی گوشی ذخیره شد."
-                    }
-                },
-                modifier = Modifier.fillMaxWidth()
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer
+                )
             ) {
-                Text("ذخیره نشانی سرور")
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("حالت کاملاً آفلاین", fontWeight = FontWeight.Bold)
+                    Text("برنامه برای محاسبه، ذخیره پیش‌نویس و ثبت وضعیت ARMED به اینترنت، API یا سرور نیاز ندارد.")
+                    Text("تعداد پیش‌نویس‌های ذخیره‌شده: $draftCount")
+                    Text("تعداد سفارش‌های آماده محلی: $armedCount")
+                }
             }
-            Button(
-                onClick = {
-                    val normalized = normalizeServerBaseUrl(serverUrl)
-                    if (normalized == null) {
-                        connectionMessage = "ابتدا یک نشانی HTTPS معتبر وارد کنید."
-                    } else {
-                        preferences.edit().putString(SERVER_BASE_URL_KEY, normalized).apply()
-                        serverUrl = normalized
-                        isTesting = true
-                        connectionMessage = "در حال بررسی پاسخ سرور..."
-                        Thread {
-                            val result = checkServerHealth(normalized)
-                            Handler(Looper.getMainLooper()).post {
-                                connectionMessage = result
-                                isTesting = false
-                            }
-                        }.start()
-                    }
-                },
-                enabled = !isTesting && normalizeServerBaseUrl(serverUrl) != null,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(if (isTesting) "در حال بررسی..." else "آزمایش اتصال سرور")
-            }
-            Text(connectionMessage, color = MaterialTheme.colorScheme.primary)
             InfoCard(
-                title = "محدودیت امنیتی این مرحله",
-                body = "برنامه فقط نشانی HTTPS را ذخیره می‌کند و endpoint عمومی سلامت سرور را می‌خواند. هیچ کلید API یا رمز عبوری در APK ذخیره یا ارسال نمی‌شود و این آزمایش سفارش واقعی ارسال نمی‌کند."
+                title = "حریم خصوصی و ذخیره‌سازی",
+                body = "اطلاعات سفارش‌ها در پایگاه‌داده خصوصی همین گوشی ذخیره می‌شود. حذف برنامه یا پاک‌کردن داده‌های آن می‌تواند این سوابق را حذف کند؛ از خروجی CSV برای نگهداری نسخه پشتیبان استفاده کنید."
             )
             InfoCard(
-                title = "امنیت حساب",
-                body = "کلیدهای دسترسی نباید داخل فایل APK قرار بگیرند. احراز هویت کاربر و نگهداری امن اعتبارنامه‌ها در مرحله جداگانه پیاده‌سازی خواهد شد."
+                title = "اتصال کارگزاری",
+                body = "هیچ اتصال خودکاری به مفید یا ایزی‌تریدر وجود ندارد. برنامه از API خصوصی، ورود خودکار، کوکی یا توکن نشست استفاده نمی‌کند و سفارش واقعی ارسال نمی‌کند."
             )
             InfoCard(
-                title = "نسخه برنامه",
-                body = "0.1.0 — نسخه آزمایشی"
+                title = "وضعیت نسخه",
+                body = "0.1.0 — نسخه آزمایشی محلی"
             )
         }
-    }
-}
-
-private fun normalizeServerBaseUrl(value: String): String? {
-    return try {
-        val uri = URI(value.trim())
-        if (!uri.scheme.equals("https", ignoreCase = true) ||
-            uri.host.isNullOrBlank() ||
-            uri.rawUserInfo != null ||
-            uri.rawQuery != null ||
-            uri.rawFragment != null
-        ) {
-            null
-        } else {
-            uri.toASCIIString().trimEnd('/')
-        }
-    } catch (_: Exception) {
-        null
-    }
-}
-
-private fun checkServerHealth(baseUrl: String): String {
-    var connection: HttpURLConnection? = null
-    return try {
-        connection = URL("$baseUrl/health").openConnection() as HttpURLConnection
-        connection.requestMethod = "GET"
-        connection.connectTimeout = 5_000
-        connection.readTimeout = 5_000
-        connection.instanceFollowRedirects = false
-        connection.setRequestProperty("Accept", "application/json")
-        val responseCode = connection.responseCode
-        if (responseCode != HttpURLConnection.HTTP_OK) {
-            "پاسخ سرور معتبر نیست (HTTP $responseCode)."
-        } else {
-            val body = connection.inputStream.bufferedReader().use { it.readText() }
-            val brokerStatus = JSONObject(body).optString("broker_connection")
-            if (brokerStatus == "disabled") {
-                "اتصال برقرار شد؛ وضعیت سرور سالم است و ارسال سفارش زنده غیرفعال است."
-            } else {
-                "پاسخ سرور با سیاست ایمنی مورد انتظار مطابقت ندارد."
-            }
-        }
-    } catch (_: Exception) {
-        "اتصال برقرار نشد؛ نشانی، اینترنت، گواهی TLS و وضعیت سرور را بررسی کنید."
-    } finally {
-        connection?.disconnect()
     }
 }
