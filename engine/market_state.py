@@ -74,8 +74,14 @@ def evaluate_market_state(
     exchange queue entry, or fill. The caller must separately enforce approval,
     risk limits, one-shot dispatch, broker authorization, and order reconciliation.
     """
+    if not isinstance(event, MarketStateEvent):
+        raise MarketStateError("Only a MarketStateEvent from an approved provider can be evaluated")
+
     def result(decision: MarketGateDecision, reason: str) -> MarketGateResult:
         return MarketGateResult(decision, reason, event.event_id, event.symbol)
+
+    if event.source_id.startswith("fixture:") or event.source_id == "MANUAL_SANITIZED_FIXTURE":
+        return result(MarketGateDecision.UNTRUSTED_SOURCE, "Manual fixture data can never authorize a market-state trigger")
 
     if now.tzinfo is None or now.utcoffset() is None:
         return result(MarketGateDecision.INVALID_TIME, "Current time must be timezone-aware")
