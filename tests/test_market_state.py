@@ -99,3 +99,30 @@ def test_naive_event_timestamp_is_rejected():
 def test_naive_current_time_is_not_ready():
     result = evaluate(event(), now=datetime(2026, 12, 14, 9, 0))
     assert result.decision is MarketGateDecision.INVALID_TIME
+
+
+
+def test_manual_fixture_source_can_never_authorize_market_trigger():
+    item = event(source_id="MANUAL_SANITIZED_FIXTURE")
+    assert evaluate(item).decision is MarketGateDecision.UNTRUSTED_SOURCE
+
+
+def test_fixture_namespace_can_never_authorize_market_trigger():
+    item = event(source_id="fixture:manual-example")
+    assert evaluate(item).decision is MarketGateDecision.UNTRUSTED_SOURCE
+
+
+def test_non_market_state_object_is_rejected():
+    from engine.easytrader_fixture_contract import parse_quote_fixture
+
+    quote = parse_quote_fixture(
+        {
+            "symbol": "TEST",
+            "last_price": "1250",
+            "observed_at": NOW.isoformat(),
+        },
+        expected_symbol="TEST",
+        now=NOW,
+    )
+    with pytest.raises(MarketStateError, match="MarketStateEvent"):
+        evaluate(quote)
