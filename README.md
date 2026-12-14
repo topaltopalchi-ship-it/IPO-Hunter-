@@ -36,13 +36,14 @@ Key implementation files:
 - `docs/INSTANT_IPO_REBUY.md` — personal-use, advance-approved IPO re-buy workflow, trusted market trigger, latency definitions, safety gates, and implementation stages.
 - `docs/SERVER_API.md` — local server setup, endpoints, authentication, and prototype deployment limits.
 - `docs/ANDROID_API_AUTH_PLAN.md` — secure per-user Android/server authentication plan and release gates; not yet implemented.
-- `Dockerfile`, `docker-compose.yml`, and `docs/DOCKER_DEPLOYMENT.md` — non-root container packaging, loopback-only exposure, persistent SQLite volume, and deployment hardening checklist.
+- `docs/DOCKER_DEPLOYMENT.md` — non-root container packaging, loopback-only exposure, persistent SQLite volume, and deployment hardening checklist.
 - `docs/CLOCK_AND_SCHEDULER.md` — clock offset estimation, freshness, uncertainty, and schedule decisions.
 - `docs/REFERENCE_REPOSITORIES_REVIEW.md` — static review of three public Mofid automation repositories.
 - `docs/EASYTRADER_INTEGRATION_GATE.md` — current EasyTrader research findings, authorization blockers, and safe fixture-only next step.
 - `.github/workflows/python-tests.yml` — automated Python test workflow.
+- `.github/workflows/android-build.yml` — Android debug APK build workflow.
 
-Planned components:
+## Planned components
 - `android/` — Android application.
 - `server/` — initial authenticated API prototype; production deployment and scheduling remain planned.
 - `broker-adapters/` — authorized broker integrations only.
@@ -64,9 +65,11 @@ Mofid / EasyTrader is a research target. A public, officially supported API has 
 - Imported data is not independently authenticated by the importer; a human verification and audit workflow is still required.
 
 ## Current project status
-The repository now contains the initial IPO calculation engine, order-intent validation, a SQLite-backed local order ledger with audited state transitions, conservative clock-offset estimation, a read-only schedule gate, an in-memory paper-trading simulator, provenance-aware JSON offer import, an authenticated FastAPI prototype for draft preparation and order-history reads, reference-repository review, documentation, and automated tests.
+The repository contains the IPO calculation and analysis engine, risk-checked draft preparation, a SQLite-backed order ledger with audited lifecycle transitions, conservative clock-offset estimation, a read-only schedule gate, an in-memory paper-trading simulator, provenance-aware offer import, an authenticated FastAPI draft/read prototype, and automated tests.
 
-The API is a local-development prototype, not a production server. Docker packaging is now prepared, but no host has been provisioned and no container has been deployed. An installable Android debug APK is now produced by GitHub Actions (version 0.1.0, versionCode 1); it currently provides the Persian UI, local order-draft calculator, on-device SQLite draft history, draft deletion with confirmation, and CSV-text sharing, and an HTTPS-only server health-check screen that stores only the server base URL. The Android app does not yet send authenticated order-draft requests to the server. The health-check screen only reads the public `/health` endpoint; it does not authenticate or create orders. No approved broker connection, live market-data feed, live order submission, or production deployment is available. The simulator does not model queue position, partial fills, fees, taxes, or real execution latency.
+The Android app provides a Persian UI, local order-draft calculator, on-device SQLite draft history, draft deletion with confirmation, CSV-text sharing, and an HTTPS-only server health-check screen. A one-time local approval flow now records `LOCAL_APPROVED` and `LOCAL_ARMED` with an on-device audit trail. This state is **local to the phone only** and is not synchronized to the server or broker. The Android app still does not send authenticated order-draft requests to the server.
+
+The API is a local-development prototype, not a production server. The Android/server per-user authentication plan is not implemented. The health-check screen only reads the public `/health` endpoint; it does not authenticate or create orders. No approved broker connection, live market-data feed, live order submission, or production deployment is available. The simulator does not model queue position, partial fills, fees, taxes, or real execution latency. The Android debug build and Python tests are validated by GitHub Actions for the current pull request.
 
 ## Roadmap
 1. Requirements and repository foundation.
