@@ -152,7 +152,7 @@ private fun HomeScreen() {
             )
             InfoCard(
                 title = "مدیریت سفارش",
-                body = "در این نسخه می‌توانید مقدار خرید را محاسبه کنید؛ سفارش فقط در حالت پیش‌نویس و آزمایشی است."
+                body = "پیش‌نویس را می‌توانید روی گوشی تأیید و به وضعیت ARMED محلی ببرید؛ این وضعیت به معنی ارسال سفارش نیست."
             )
             InfoCard(
                 title = "اتصال کارگزاری",
@@ -383,6 +383,39 @@ private fun OrdersScreen(
     val drafts = remember(database, refreshKey) { database.getRecentDrafts(limit = 500) }
     val context = LocalContext.current
     var pendingDeleteId by remember { mutableStateOf<String?>(null) }
+    var pendingArmId by remember { mutableStateOf<String?>(null) }
+    var lifecycleMessage by remember { mutableStateOf("") }
+
+    if (pendingArmId != null) {
+        AlertDialog(
+            onDismissRequest = { pendingArmId = null },
+            title = { Text("تأیید و آماده‌سازی خرید") },
+            text = {
+                Text(
+                    "با تأیید شما، پیش‌نویس فقط روی همین گوشی به وضعیت ARMED می‌رود. " +
+                        "این کار سفارش را به سرور یا کارگزاری ارسال نمی‌کند."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val id = pendingArmId
+                        val armed = id != null && database.approveAndArm(id)
+                        pendingArmId = null
+                        lifecycleMessage = if (armed) {
+                            "تأیید ثبت شد؛ سفارش فقط به‌صورت محلی ARMED است و ارسال نشده است."
+                        } else {
+                            "این پیش‌نویس قبلاً تغییر کرده یا قابل آماده‌سازی نیست."
+                        }
+                        onDraftDeleted()
+                    }
+                ) { Text("تأیید و آماده‌سازی") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingArmId = null }) { Text("انصراف") }
+            }
+        )
+    }
 
     if (pendingDeleteId != null) {
         AlertDialog(
@@ -410,7 +443,10 @@ private fun OrdersScreen(
     PageColumn {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("سفارش‌ها", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text("پیش‌نویس‌های ذخیره‌شده فقط روی این گوشی")
+            Text("پیش‌نویس‌ها و وضعیت آماده‌سازی محلی؛ بدون ارسال به کارگزاری")
+            if (lifecycleMessage.isNotBlank()) {
+                InfoCard(title = "نتیجه عملیات", body = lifecycleMessage)
+            }
             if (drafts.isNotEmpty()) {
                 Button(
                     onClick = { shareDrafts(context, drafts) },
@@ -445,7 +481,27 @@ private fun OrdersScreen(
                                     Locale.getDefault()
                                 ).format(Date(draft.createdAt))
                             )
-                            Text("وضعیت: پیش‌نویس محلی")
+                            when (draft.status) {
+                                LocalOrderDatabase.STATUS_LOCAL_DRAFT ->
+                                    Text("وضعیت: پیش‌نویس محلی (DRAFT)")
+                                LocalOrderDatabase.STATUS_LOCAL_APPROVED ->
+                                    Text("وضعیت: تأییدشده محلی (APPROVED)")
+                                LocalOrderDatabase.STATUS_LOCAL_ARMED ->
+                                    Text(
+                                        "وضعیت: آماده محلی (ARMED) — ارسال نشده",
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                else -> Text("وضعیت محلی: ${draft.status}")
+                            }
+                            if (draft.status == LocalOrderDatabase.STATUS_LOCAL_DRAFT) {
+                                Button(
+                                    onClick = { pendingArmId = draft.id },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("تأیید خرید و آماده‌سازی")
+                                }
+                            }
                             Button(
                                 onClick = { pendingDeleteId = draft.id },
                                 modifier = Modifier.fillMaxWidth()
@@ -457,8 +513,8 @@ private fun OrdersScreen(
                 }
             }
             InfoCard(
-                title = "توجه",
-                body = "این سوابق سفارش ارسال‌شده نیستند و با حساب مفید همگام نشده‌اند."
+                title = "مرز ایمنی",
+                body = "وضعیت ARMED فقط در حافظه همین گوشی ثبت می‌شود. هیچ داده‌ای به مفید یا سرور ارسال نمی‌شود و هیچ سفارش واقعی ثبت نشده است."
             )
         }
     }
