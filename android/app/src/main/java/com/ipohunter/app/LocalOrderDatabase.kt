@@ -4,6 +4,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import org.json.JSONArray
+import org.json.JSONObject
 
 data class LocalOrderDraft(
     val id: String,
@@ -243,12 +245,165 @@ class LocalOrderDatabase(context: Context) :
         return drafts
     }
 
+
+    /**
+     * Exports every local draft and audit event to a versioned JSON backup.
+     * The caller is responsible for writing the returned text to a user-selected document.
+     */
+    fun exportBackupJson(): String {
+        val root = JSONObject()
+            .put("format", BACKUP_FORMAT)
+            .put("schemaVersion", BACKUP_SCHEMA_VERSION)
+            .put("exportedAt", System.currentTimeMillis())
+        val draftArray = JSONArray()
+        readableDatabase.query(
+            TABLE_DRAFTS,
+            arrayOf("id", "symbol", "currency", "budget", "buying_power",
+                "limit_price", "quantity", "estimated_amount", "created_at", "status"),
+            null, null, null, null, "created_at ASC"
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                draftArray.put(JSONObject()
+                    .put("id", cursor.getString(0))
+                    .put("symbol", cursor.getString(1))
+                    .put("currency", cursor.getString(2))
+                    .put("budget", cursor.getString(3))
+                    .put("buyingPower", cursor.getString(4))
+                    .put("limitPrice", cursor.getString(5))
+                    .put("quantity", cursor.getString(6))
+                    .put("estimatedAmount", cursor.getString(7))
+                    .put("createdAt", cursor.getLong(8))
+                    .put("status", cursor.getString(9)))
+            }
+        }
+        val auditArray = JSONArray()
+        readableDatabase.query(
+            TABLE_AUDIT,
+            arrayOf("intent_id", "from_status", "to_status", "actor", "occurred_at", "reason"),
+            null, null, null, null, "event_id ASC"
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                auditArray.put(JSONObject()
+                    .put("intentId", cursor.getString(0))
+                    .put("fromStatus", if (cursor.isNull(1)) JSONObject.NULL else cursor.getString(1))
+                    .put("toStatus", cursor.getString(2))
+                    .put("actor", cursor.getString(3))
+                    .put("occurredAt", cursor.getLong(4))
+                    .put("reason", cursor.getString(5)))
+            }
+        }
+        root.put("drafts", draftArray)
+        root.put("auditEvents", auditArray)
+        return root.toString(2)
+    }
+
+    /**
+     * Restores only into an empty database. This avoids silently overwriting current
+     * records or merging duplicate audit history. The operation is all-or-nothing.
+     */
+    fun restoreBackupJson(json: String): Int {
+        require(json.length in 2..MAX_BACKUP_CHARS) { "Backup file size is invalid" }
+        val root = JSONObject(json)
+        require(root.optString("format") == BACKUP_FORMAT) { "Unsupported backup format" }
+        require(root.optInt("schemaVersion", -1) == BACKUP_SCHEMA_VERSION) {
+            "Unsupported backup version"
+        }
+        val drafts = root.optJSONArray("drafts") ?: throw IllegalArgumentException("Draft list is missing")
+        val events = root.optJSONArray("auditEvents") ?: throw IllegalArgumentException("Audit list is missing")
+        require(drafts.length() <= MAX_BACKUP_RECORDS && events.length() <= MAX_BACKUP_RECORDS * 4) {
+            "Backup contains too many records"
+        }
+
+        val allowedStatuses = setOf(STATUS_LOCAL_DRAFT, STATUS_LOCAL_APPROVED, STATUS_LOCAL_ARMED)
+        val parsedDrafts = (0 until drafts.length()).map { index ->
+            val item = drafts.getJSONObject(index)
+            val draft = LocalOrderDraft(
+                id = item.getString("id"),
+                symbol = item.getString("symbol"),
+                currency = item.getString("currency"),
+                budget = item.getString("budget"),
+                buyingPower = item.getString("buyingPower"),
+                limitPrice = item.getString("limitPrice"),
+                quantity = item.getString("quantity"),
+                estimatedAmount = item.getString("estimatedAmount"),
+                createdAt = item.getLong("createdAt"),
+                status = item.getString("status")
+            )
+            require(draft.id.isNotBlank() && draft.symbol.isNotBlank())
+            require(draft.currency.isNotBlank() && draft.budget.isNotBlank())
+            require(draft.buyingPower.isNotBlank() && draft.limitPrice.isNotBlank())
+            require(draft.quantity.isNotBlank() && draft.estimatedAmount.isNotBlank())
+            require(draft.createdAt > 0 && draft.status in allowedStatuses)
+            draft
+        }
+        require(parsedDrafts.map { it.id }.toSet().size == parsedDrafts.size) {
+            "Backup contains duplicate draft IDs"
+        }
+        val knownIds = parsedDrafts.map { it.id }.toSet()
+        val parsedEvents = (0 until events.length()).map { index ->
+            val item = events.getJSONObject(index)
+            val intentId = item.getString("intentId")
+            val toStatus = item.getString("toStatus")
+            val actor = item.getString("actor")
+            val occurredAt = item.getLong("occurredAt")
+            val reason = item.getString("reason")
+            val fromValue = item.opt("fromStatus")
+            val fromStatus = if (fromValue == null || fromValue == JSONObject.NULL) null else fromValue as? String
+                ?: throw IllegalArgumentException("Invalid audit status")
+            require(intentId in knownIds && toStatus in allowedStatuses)
+            require(fromStatus == null || fromStatus in allowedStatuses)
+            require(actor.isNotBlank() && reason.isNotBlank() && occurredAt > 0)
+            AuditBackupEvent(intentId, fromStatus, toStatus, actor, occurredAt, reason)
+        }
+
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val existingDrafts = db.rawQuery("SELECT COUNT(*) FROM $TABLE_DRAFTS", null).use {
+                it.moveToFirst(); it.getInt(0)
+            }
+            val existingEvents = db.rawQuery("SELECT COUNT(*) FROM $TABLE_AUDIT", null).use {
+                it.moveToFirst(); it.getInt(0)
+            }
+            require(existingDrafts == 0 && existingEvents == 0) {
+                "Restore is allowed only when local history is empty"
+            }
+            parsedDrafts.forEach { draft ->
+                val values = ContentValues().apply {
+                    put("id", draft.id); put("symbol", draft.symbol); put("currency", draft.currency)
+                    put("budget", draft.budget); put("buying_power", draft.buyingPower)
+                    put("limit_price", draft.limitPrice); put("quantity", draft.quantity)
+                    put("estimated_amount", draft.estimatedAmount); put("created_at", draft.createdAt)
+                    put("status", draft.status)
+                }
+                db.insertOrThrow(TABLE_DRAFTS, null, values)
+            }
+            parsedEvents.forEach { event ->
+                insertAudit(db, event.intentId, event.fromStatus, event.toStatus,
+                    event.actor, event.occurredAt, event.reason)
+            }
+            db.setTransactionSuccessful()
+            return parsedDrafts.size
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private data class AuditBackupEvent(
+        val intentId: String,
+        val fromStatus: String?,
+        val toStatus: String,
+        val actor: String,
+        val occurredAt: Long,
+        val reason: String
+    )
+
     companion object {
         const val STATUS_LOCAL_DRAFT = "LOCAL_DRAFT"
         const val STATUS_LOCAL_APPROVED = "LOCAL_APPROVED"
         const val STATUS_LOCAL_ARMED = "LOCAL_ARMED"
 
-        private const val DATABASE_NAME = "ipo_hunter_local.db"
+        private const val BACKUP_FORMAT = "IPO_HUNTER_LOCAL_BACKUP"\n        private const val BACKUP_SCHEMA_VERSION = 1\n        private const val MAX_BACKUP_CHARS = 5_000_000\n        private const val MAX_BACKUP_RECORDS = 10_000\n        private const val DATABASE_NAME = "ipo_hunter_local.db"
         private const val DATABASE_VERSION = 2
         private const val TABLE_DRAFTS = "order_drafts"
         private const val TABLE_AUDIT = "order_audit_events"
