@@ -73,7 +73,7 @@ def test_arming_is_one_time_and_duplicate_transition_fails(ledger):
     validated_and_approved(ledger)
     ledger.transition("ipo-001", LifecycleStatus.APPROVED,
                       LifecycleStatus.ARMED, "operator", "armed")
-    with pytest.raises(OrderStoreError, match="not allowed"):
+    with pytest.raises(OrderStoreError, match="status changed concurrently"):
         ledger.transition("ipo-001", LifecycleStatus.APPROVED,
                           LifecycleStatus.ARMED, "operator", "duplicate_arm")
 
