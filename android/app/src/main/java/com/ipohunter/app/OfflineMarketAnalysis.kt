@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
@@ -27,7 +28,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
-import kotlin.math.abs
 
 private const val MARKET_CSV_FILE = "market_candles.csv"
 private const val MAX_MARKET_CSV_CHARS = 20_000_000
@@ -64,7 +64,7 @@ object OfflineStockAnalyzer {
         require(csv.length in 1..MAX_MARKET_CSV_CHARS) { "حجم فایل خالی یا بیش از حد مجاز است." }
         val lines = csv.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
         require(lines.size >= 2) { "فایل باید شامل عنوان ستون‌ها و حداقل یک ردیف باشد." }
-        val header = splitCsvLine(lines.first()).map { it.trim().lowercase() }
+        val header = splitCsvLine(lines.first().removePrefix("\uFEFF")).map { it.trim().lowercase() }
         val required = listOf("symbol", "date", "open", "high", "low", "close", "volume")
         val indexes = required.associateWith { name ->
             header.indexOf(name).also { require(it >= 0) { "ستون $name در فایل وجود ندارد." } }
@@ -244,7 +244,7 @@ fun OfflineMarketAnalysisScreen() {
             }
         } else {
             Text("نتیجه تحلیل ${results.size} نماد", fontWeight = FontWeight.Bold)
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(results, key = { it.symbol }) { item ->
                     val (label, detail) = when (item.signal) {
                         TechnicalSignal.BUY_WATCH -> "پیگیری خرید" to "چند شرط روند و مومنتوم مثبت"
