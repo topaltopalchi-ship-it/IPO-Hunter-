@@ -24,28 +24,24 @@ def prepared(**overrides):
     return PreparedIPOOrder(**values)
 
 
-def test_dispatch_handoff_records_latency_and_idempotency_key():
-    seen = []
-    coordinator = FastIPOCoordinator(target_latency_ms=300)
-    receipt = coordinator.on_offer_started(
-        prepared(),
-        detected_at=datetime.now(timezone.utc),
-        dispatcher=lambda order, key: seen.append((order.symbol, key)),
-        broker_api_authorized=True,
-    )
-    assert seen == [("IPO1", "ipo-2026-user-1")]
-    assert receipt.latency_ms >= 0
-    assert receipt.within_target is (receipt.latency_ms < 300)
+def test_live_dispatch_is_disabled_even_when_all_preconditions_pass():
+    called = []
+    with pytest.raises(FastIPOError, match="Live broker dispatch is disabled"):
+        FastIPOCoordinator().on_offer_started(
+            prepared(),
+            detected_at=datetime.now(timezone.utc),
+            dispatcher=lambda *_: called.append(True),
+        )
+    assert called == []
 
 
-def test_unarmed_order_never_dispatches_even_when_other_checks_pass():
+def test_unarmed_order_is_rejected_before_disabled_dispatch_gate():
     called = []
     with pytest.raises(FastIPOError, match="ARMED"):
         FastIPOCoordinator().on_offer_started(
             prepared(armed=False),
             detected_at=datetime.now(timezone.utc),
             dispatcher=lambda *_: called.append(True),
-            broker_api_authorized=True,
         )
     assert called == []
 
@@ -60,37 +56,13 @@ def test_unarmed_order_never_dispatches_even_when_other_checks_pass():
 )
 def test_unverified_or_unapproved_order_never_dispatches(overrides):
     called = []
-    with pytest.raises(FastIPOError):
+    with pytest.raises(FastIPOError, match="validated"):
         FastIPOCoordinator().on_offer_started(
             prepared(**overrides),
             detected_at=datetime.now(timezone.utc),
             dispatcher=lambda *_: called.append(True),
-            broker_api_authorized=True,
         )
     assert called == []
-
-
-def test_dispatch_requires_explicit_official_api_authorization():
-    called = []
-    with pytest.raises(FastIPOError, match="authorization"):
-        FastIPOCoordinator().on_offer_started(
-            prepared(),
-            detected_at=datetime.now(timezone.utc),
-            dispatcher=lambda *_: called.append(True),
-        )
-    assert called == []
-
-
-def test_duplicate_dispatch_is_blocked_even_after_first_handoff():
-    coordinator = FastIPOCoordinator()
-    kwargs = dict(
-        detected_at=datetime.now(timezone.utc),
-        dispatcher=lambda *_: None,
-        broker_api_authorized=True,
-    )
-    coordinator.on_offer_started(prepared(), **kwargs)
-    with pytest.raises(FastIPOError, match="Duplicate"):
-        coordinator.on_offer_started(prepared(), **kwargs)
 
 
 def test_naive_trigger_timestamp_is_rejected():
@@ -99,5 +71,4 @@ def test_naive_trigger_timestamp_is_rejected():
             prepared(),
             detected_at=datetime(2026, 12, 8, 9, 0),
             dispatcher=lambda *_: None,
-            broker_api_authorized=True,
         )
