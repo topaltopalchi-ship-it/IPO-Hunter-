@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import java.io.InputStream
 
 @Composable
 fun LocalBackupControls(database: LocalOrderDatabase) {
@@ -46,7 +47,7 @@ fun LocalBackupControls(database: LocalOrderDatabase) {
             message = "بازیابی لغو شد."
         } else {
             message = try {
-                val json = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                val json = context.contentResolver.openInputStream(uri)?.use { readBoundedBackup(it) }
                     ?: throw IllegalStateException("امکان خواندن فایل وجود ندارد")
                 val restored = database.restoreBackupJson(json)
                 "بازیابی موفق بود: $restored پیش‌نویس و تاریخچه مربوط به آن‌ها وارد شد."
@@ -75,4 +76,17 @@ fun LocalBackupControls(database: LocalOrderDatabase) {
             style = MaterialTheme.typography.bodySmall
         )
     }
+}
+
+private fun readBoundedBackup(input: InputStream): String {
+    val reader = input.reader()
+    val result = StringBuilder()
+    val buffer = CharArray(8192)
+    while (true) {
+        val count = reader.read(buffer)
+        if (count < 0) break
+        require(result.length + count <= 5_000_000) { "Backup file is too large" }
+        result.append(buffer, 0, count)
+    }
+    return result.toString()
 }
