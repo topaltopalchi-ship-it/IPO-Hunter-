@@ -13,7 +13,10 @@ IPO-Hunter is designed to run directly on an Android phone. The product has no a
 - No live order submission is implemented. A local `ARMED` state means approved and prepared on this phone only; it is not a broker order.
 
 ## Current Android capabilities
-- Persian Android interface.
+- Persian Android interface with a dedicated offline multi-stock technical-analysis screen.
+- Import daily OHLCV history for multiple symbols from a user-selected CSV file; imported data is stored in the app's private local files.
+- Rule-based technical indicators: SMA20, SMA50, RSI14, MACD histogram, and current-volume / 20-day-average-volume ratio.
+- Explainable classifications: buy-watch, hold/wait, sell-review, or insufficient/stale data; these are technical flags for human review, not guaranteed predictions or personalized investment advice.
 - Local order quantity and budget calculator.
 - Private on-device SQLite storage for drafts.
 - One-time user confirmation and local `LOCAL_APPROVED` → `LOCAL_ARMED` audit trail.
@@ -51,7 +54,9 @@ Run Python tests:
 Build the Android debug APK through the GitHub Actions workflow `.github/workflows/android-build.yml`.
 
 ## Current limitations
-- No live market-data feed.
+- No live market-data feed: the user must import current daily OHLCV CSV data. Without that file the app cannot scan the whole market.
+- No intraday quotes, order-book depth, queue detection, or live broker data.
+- The technical analyzer is rule-based and does not perform fundamental valuation or predict returns.
 - No API or backend.
 - No cloud synchronization; user-controlled JSON backup files can be moved between devices manually.
 - No broker login or live order submission.
@@ -60,9 +65,9 @@ Build the Android debug APK through the GitHub Actions workflow `.github/workflo
 - The debug APK is for testing and is not a signed production release.
 
 ## Roadmap
-1. Complete offline Android UX and local order lifecycle.
-2. Add robust import of user-supplied official market announcements, retaining source and timestamp metadata.
-3. Add local reminders and freshness checks without network access.
-4. Validate backup/restore on physical Android devices and add compatibility tests for future backup schema versions.
-5. Improve paper-trading and latency measurement using deterministic offline fixtures.
-6. Keep live broker submission out of scope unless an official, authorized integration becomes available and is explicitly requested.
+1. Add import of user-supplied official market announcements and IPO terms, retaining source and timestamp metadata.
+2. Add portfolio/watchlist and position-aware risk review based on user-entered holdings.
+3. Extend technical analysis with more indicators, configurable rule sets, and historical backtesting.
+4. Add local reminders and freshness checks without network access.
+5. Validate backup/restore and CSV import on physical Android devices.
+6. Keep live broker submission out of scope; the current product remains offline-only.
