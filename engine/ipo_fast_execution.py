@@ -1,9 +1,9 @@
 """Low-latency IPO order dispatch coordinator.
 
-This module prepares and dispatches only a previously validated order intent.
-It contains no broker integration. A dispatcher must be supplied by a future,
-officially authorized broker adapter. All latency measurements use monotonic
-time and measure from local trigger detection to dispatcher handoff completion.
+This module contains no broker integration. A dispatcher must be supplied by a
+future, officially authorized broker adapter. ARMED is a separate prerequisite:
+it means approved and ready, not that submission has occurred. Latency measures
+local trigger detection to dispatcher handoff, not broker/exchange acceptance.
 """
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -25,6 +25,7 @@ class PreparedIPOOrder:
     validated: bool
     source_verified: bool
     user_approved: bool
+    armed: bool = False
 
     def __post_init__(self) -> None:
         if not self.intent_id.strip() or not self.symbol.strip():
@@ -43,7 +44,7 @@ class DispatchReceipt:
 
 
 class FastIPOCoordinator:
-    """One-shot, fail-closed dispatch coordinator; no live broker is bundled."""
+    """One-shot, fail-closed coordinator; no live broker is bundled."""
 
     def __init__(self, target_latency_ms: float = 300.0) -> None:
         if target_latency_ms <= 0:
@@ -60,11 +61,13 @@ class FastIPOCoordinator:
         dispatcher: Callable[[PreparedIPOOrder, str], object],
         broker_api_authorized: bool = False,
     ) -> DispatchReceipt:
-        """Hand off once after a trusted start event; never retries ambiguous calls."""
+        """Hand off once; callers must supply an armed intent and trusted trigger."""
         if detected_at.tzinfo is None or detected_at.utcoffset() is None:
             raise FastIPOError("Trigger timestamp must be timezone-aware")
         if not order.validated or not order.source_verified or not order.user_approved:
             raise FastIPOError("Order must be validated, source-verified, and user-approved")
+        if not order.armed:
+            raise FastIPOError("Order must be explicitly ARMED before dispatch")
         if not broker_api_authorized:
             raise FastIPOError("Official broker API authorization is not confirmed")
 
