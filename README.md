@@ -33,6 +33,7 @@ Key implementation files:
 - `docs/PAPER_TRADING.md` — simulator behavior and limitations.
 - `docs/ORDER_LEDGER.md` — durable order-state lifecycle and persistence safety model.
 - `docs/ORDER_PREPARATION.md` — analysis-to-order-draft workflow and human-approval boundary.
+- `docs/INSTANT_IPO_REBUY.md` — personal-use, advance-approved IPO re-buy workflow, trusted market trigger, latency definitions, safety gates, and implementation stages.
 - `docs/SERVER_API.md` — local server setup, endpoints, authentication, and prototype deployment limits.
 - `docs/ANDROID_API_AUTH_PLAN.md` — secure per-user Android/server authentication plan and release gates; not yet implemented.
 - `Dockerfile`, `docker-compose.yml`, and `docs/DOCKER_DEPLOYMENT.md` — non-root container packaging, loopback-only exposure, persistent SQLite volume, and deployment hardening checklist.
