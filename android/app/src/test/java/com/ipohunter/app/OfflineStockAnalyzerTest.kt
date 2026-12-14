@@ -14,7 +14,7 @@ class OfflineStockAnalyzerTest {
             for (symbol in listOf("AAA", "BBB")) {
                 for (day in 0 until 70) {
                     val close = if (symbol == "AAA") 100.0 + day else 200.0 - day * 0.3
-                    val date = LocalDate.of(2026, 10, 1).plusDays(day.toLong())
+                    val date = LocalDate.of(2026, 10, 6).plusDays(day.toLong())
                     appendLine("$symbol,$date,$close,${close + 1},${close - 1},$close,1000")
                 }
             }
