@@ -114,7 +114,7 @@ private fun IPOHunterApp() {
                 AppTab.PORTFOLIO -> OfflinePortfolioScreen(portfolioDatabase)
                 AppTab.PLANNER -> OrderPlannerScreen(orderDatabase) { orderRefreshKey++ }
                 AppTab.ORDERS -> OrdersScreen(orderDatabase, orderRefreshKey) { orderRefreshKey++ }
-                AppTab.SETTINGS -> SettingsScreen()
+                AppTab.SETTINGS -> SettingsScreen(orderDatabase, portfolioDatabase)
             }
         }
     }
@@ -561,9 +561,7 @@ private fun csvCell(value: String): String {
 }
 
 @Composable
-private fun SettingsScreen() {
-    val context = LocalContext.current
-    val database = remember(context) { LocalOrderDatabase(context) }
+private fun SettingsScreen(database: LocalOrderDatabase, portfolioDatabase: LocalPortfolioDatabase) {
     val drafts = remember(context) { database.getRecentDrafts(limit = 500) }
     val armedCount = drafts.count {
         it.status == LocalOrderDatabase.STATUS_LOCAL_ARMED
@@ -589,7 +587,7 @@ private fun SettingsScreen() {
                     Text("تعداد سفارش‌های آماده محلی: $armedCount")
                 }
             }
-            LocalBackupControls(database)
+            LocalBackupControls(database, portfolioDatabase)
             InfoCard(
                 title = "حریم خصوصی و ذخیره‌سازی",
                 body = "اطلاعات سفارش‌ها در پایگاه‌داده خصوصی همین گوشی ذخیره می‌شود. حذف برنامه یا پاک‌کردن داده‌های آن می‌تواند این سوابق را حذف کند؛ از خروجی CSV برای نگهداری نسخه پشتیبان استفاده کنید."
