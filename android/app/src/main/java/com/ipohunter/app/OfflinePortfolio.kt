@@ -133,6 +133,12 @@ class LocalPortfolioDatabase(context: Context) :
     fun delete(symbol: String): Int =
         writableDatabase.delete("positions", "symbol = ?", arrayOf(symbol.trim().uppercase()))
 
+    fun isEmpty(): Boolean = all().isEmpty()
+
+    fun clearAll() {
+        writableDatabase.delete("positions", null, null)
+    }
+
     fun exportBackupJson(): JSONObject {
         val array = JSONArray()
         all().forEach { position ->
