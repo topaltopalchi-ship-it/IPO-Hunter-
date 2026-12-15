@@ -1,78 +1,75 @@
 # IPO-Hunter
 
-**Intelligent IPO Analysis and Order-Preparation System for the Iranian Stock Market**
+**Offline-first Android IPO analysis and local order-preparation app**
 
-IPO-Hunter is being designed as an Android client with a server-assisted analysis and scheduling architecture. Its purpose is to help users evaluate IPO opportunities, prepare validated order drafts, and monitor order status with strict risk controls.
+IPO-Hunter is designed to run directly on an Android phone. The product has no application API, no backend server, no cloud database, and no server dependency. Calculations, draft storage, approval history, and local notifications are handled on the device.
 
-## Core capabilities
-- IPO discovery and structured market-data ingestion.
-- Transparent, configurable IPO evaluation rules.
-- Suggested order price and quantity, subject to user review and limits.
-- Buying-power and capital-limit validation.
-- Order-intent tracking and duplicate-submission protection.
-- Scheduling based on trusted time and permitted market windows.
-- Paper trading, audit history, and latency measurement.
-- Android interface for configuration, approval, and monitoring.
+## Product principles
+- Android-first and offline-first.
+- No application API, web service, backend, or server.
+- No Netlify, Supabase, Firebase, or cloud account is required.
+- No broker password, OTP, session cookie, JWT, or API key is stored by the app.
+- No private or undocumented broker endpoints, browser-session extraction, or WAF bypass.
+- No live order submission is implemented. A local `ARMED` state means approved and prepared on this phone only; it is not a broker order.
 
-## Architecture
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the architecture, safety invariants, proposed repository layout, and delivery stages.
+## Current Android capabilities
+- Persian Android interface with a dedicated offline multi-stock technical-analysis screen.
+- Persistent offline portfolio tracker: user-entered holdings, average cost, last entered price, market value, profit/loss, and aggregate return; positions are stored locally on the device.
+- Import daily OHLCV history for multiple symbols from a user-selected CSV file; imported data is stored in the app's private local files.
+- Rule-based technical indicators: SMA20, SMA50, RSI14, MACD histogram, and current-volume / 20-day-average-volume ratio.
+- Explainable classifications: buy-watch, hold/wait, sell-review, or insufficient/stale data; these are technical flags for human review, not guaranteed predictions or personalized investment advice.
+- Local order quantity and budget calculator.
+- Private on-device SQLite storage for drafts.
+- One-time user confirmation and local `LOCAL_APPROVED` → `LOCAL_ARMED` audit trail.
+- Draft history, deletion confirmation, and CSV text sharing/export.
+- Unified versioned offline JSON backup and restore for order drafts, the complete audit trail, and portfolio positions; restore requires both local databases to be empty and rolls back both stores if the cross-database restore fails.
+- Offline settings page showing local draft counts and the no-server policy.
+- No Android `INTERNET` permission and no network calls.
 
-Key implementation files:
+## Core modules
 - `engine/ipo.py` — IPO offer model, readiness assessment, and quantity/value calculations.
-- `engine/ipo_data.py` — provenance-aware JSON import and freshness/verification gate.
-- `engine/ipo_analysis.py` — integrated source, currency, capital, buying-power, quantity, and risk readiness analysis.
-- `engine/order_intent.py` — validated order-intent model and in-memory duplicate-intent guard.
-- `engine/order_preparation.py` — revalidates IPO analysis and risk limits before persisting a draft as `VALIDATED`.
-- `engine/order_store.py` — SQLite-backed durable order-intent ledger, lifecycle transitions, and audit history.
-- `server/api.py` — authenticated FastAPI endpoints for analysis-backed order drafts, order lookup, and audit history; no broker submission.
-- `engine/clock_sync.py` — conservative offset estimation from externally supplied trusted time samples.
-- `engine/scheduler.py` — read-only schedule gate; it never submits or retries orders.
-- `simulator/paper_trading.py` — in-memory paper-trading simulator; not a broker connection.
-- `docs/IPO_DATA_CONTRACT.md` and `docs/DATA_IMPORT.md` — data requirements and import format.
-- `docs/IPO_ANALYSIS.md` — integrated analysis rules, result meanings, and limitations.
-- `docs/PAPER_TRADING.md` — simulator behavior and limitations.
-- `docs/ORDER_LEDGER.md` — durable order-state lifecycle and persistence safety model.
-- `docs/ORDER_PREPARATION.md` — analysis-to-order-draft workflow and human-approval boundary.
-- `docs/SERVER_API.md` — local server setup, endpoints, authentication, and prototype deployment limits.
-- `docs/ANDROID_API_AUTH_PLAN.md` — secure per-user Android/server authentication plan and release gates; not yet implemented.
-- `Dockerfile`, `docker-compose.yml`, and `docs/DOCKER_DEPLOYMENT.md` — non-root container packaging, loopback-only exposure, persistent SQLite volume, and deployment hardening checklist.
-- `docs/CLOCK_AND_SCHEDULER.md` — clock offset estimation, freshness, uncertainty, and schedule decisions.
-- `docs/REFERENCE_REPOSITORIES_REVIEW.md` — static review of three public Mofid automation repositories.
-- `.github/workflows/python-tests.yml` — automated Python test workflow.
+- `engine/ipo_data.py` — provenance-aware data model and freshness/verification gate.
+- `engine/ipo_analysis.py` — source, currency, capital, buying-power, quantity, and risk readiness analysis.
+- `engine/order_intent.py` — validated order-intent model and duplicate-intent guard.
+- `engine/order_preparation.py` — analysis and risk-limit validation for order drafts.
+- `engine/order_store.py` — SQLite-backed lifecycle ledger and audit history for local/core use.
+- `engine/clock_sync.py` — conservative offset estimation from supplied trusted-time samples.
+- `engine/scheduler.py` — read-only schedule safety gate; no order submission.
+- `simulator/paper_trading.py` — paper-trading simulator; not a broker connection.
+- `android/` — standalone Android application.
+- `docs/EASYTRADER_INTEGRATION_GATE.md` — why undocumented EasyTrader endpoints are not used.
+- `docs/ORDER_LEDGER.md` — order-state lifecycle and local persistence safety.
+- `docs/INSTANT_IPO_REBUY.md` — intended workflow, trigger definitions, and latency limitations.
 
-Planned components:
-- `android/` — Android application.
-- `server/` — initial authenticated API prototype; production deployment and scheduling remain planned.
-- `broker-adapters/` — authorized broker integrations only.
-- `engine/` — IPO analysis and domain logic.
-- `simulator/` — paper-trading engine.
-- `docs/` — technical and operational documentation.
-- `tests/` — automated tests.
+## Broker and market-data boundary
+Mofid / EasyTrader is not connected. No official authorized order interface has been established for this app. No private endpoint, login automation, session token, or undocumented protocol will be used. Market information must be entered/imported by the user from a source they independently verify. The app does not claim that manually entered data is live or authenticated.
 
-## Broker integration
-Mofid / EasyTrader is a research target. A public, officially supported API has **not** yet been confirmed for this project. Undocumented endpoints must not be treated as approved APIs. Any live integration requires current broker documentation and explicit authorization.
+A local `ARMED` record is only an on-device reminder/state. Without a documented, authorized broker route, the app cannot submit a real order. It must not imply otherwise.
 
-## Safety first
-- Simulation is the default; live trading remains disabled.
-- Enforce capital, price, and quantity limits.
-- Fail closed when market state, clock, buying power, source data, or order status is uncertain.
-- Never blindly retry an order after an ambiguous response; check its status first.
-- Do not bypass authentication, rate limits, broker safeguards, exchange rules, or permitted trading windows.
-- Protect credentials and verify TLS certificates.
-- Imported data is not independently authenticated by the importer; a human verification and audit workflow is still required.
+## Build and tests
+Run Python tests:
 
-## Current project status
-The repository now contains the initial IPO calculation engine, order-intent validation, a SQLite-backed local order ledger with audited state transitions, conservative clock-offset estimation, a read-only schedule gate, an in-memory paper-trading simulator, provenance-aware JSON offer import, an authenticated FastAPI prototype for draft preparation and order-history reads, reference-repository review, documentation, and automated tests.
+    python -m pip install -e ".[dev]"
+    python -m pytest -q
 
-The API is a local-development prototype, not a production server. Docker packaging is now prepared, but no host has been provisioned and no container has been deployed. An installable Android debug APK is now produced by GitHub Actions (version 0.1.0, versionCode 1); it currently provides the Persian UI, local order-draft calculator, on-device SQLite draft history, draft deletion with confirmation, and CSV-text sharing, and an HTTPS-only server health-check screen that stores only the server base URL. The Android app does not yet send authenticated order-draft requests to the server. The health-check screen only reads the public `/health` endpoint; it does not authenticate or create orders. No approved broker connection, live market-data feed, live order submission, or production deployment is available. The simulator does not model queue position, partial fills, fees, taxes, or real execution latency.
+Build the Android debug APK through the GitHub Actions workflow `.github/workflows/android-build.yml`.
+
+## Current limitations
+- No live market-data feed: the user must import current daily OHLCV CSV data. Without that file the app cannot scan the whole market.
+- No intraday quotes, order-book depth, queue detection, or live broker data.
+- The technical analyzer is rule-based and does not perform fundamental valuation or predict returns.
+- Portfolio valuation uses manually entered quantities and prices; it does not fetch live quotes, calculate fees/tax automatically, or issue buy/sell recommendations.
+- No API or backend.
+- No cloud synchronization; user-controlled JSON backup files can be moved between devices manually.
+- No broker login or live order submission.
+- No guaranteed 300 ms reaction or exchange acceptance time.
+- Android local data can be lost if the app's data is cleared or the app is uninstalled; create and store JSON backups outside the app. CSV is only a spreadsheet export and does not preserve the audit trail or portfolio; use the unified JSON backup for complete local recovery.
+- The debug APK is for testing and is not a signed production release.
 
 ## Roadmap
-1. Requirements and repository foundation.
-2. IPO data model and data-source validation.
-3. Analysis engine and risk rules.
-4. Order drafts, validation, and durable local lifecycle ledger.
-5. Clock-offset estimator and read-only schedule safety gate.
-6. Paper-trading simulator and automated tests.
-7. Android control and reporting interface.
-8. Production server hardening, scheduling, monitoring, and audit trail.
-9. Authorized broker integration and staged verification.
+1. Add import of user-supplied official market announcements and IPO terms, retaining source and timestamp metadata.
+2. Extend the portfolio with allocation concentration warnings, position limits, and manually entered transaction history.
+3. Extend technical analysis with more indicators, configurable rule sets, and historical backtesting.
+4. Add local reminders and freshness checks without network access.
+5. Validate backup/restore and CSV import on physical Android devices.
+6. Keep live broker submission out of scope; the current product remains offline-only.
