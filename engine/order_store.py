@@ -17,6 +17,7 @@ class LifecycleStatus(str, Enum):
     DRAFT = "DRAFT"
     VALIDATED = "VALIDATED"
     APPROVED = "APPROVED"
+    ARMED = "ARMED"
     SUBMITTING = "SUBMITTING"
     ACCEPTED = "ACCEPTED"
     REJECTED = "REJECTED"
@@ -28,7 +29,8 @@ class LifecycleStatus(str, Enum):
 _ALLOWED_TRANSITIONS = {
     LifecycleStatus.DRAFT: {LifecycleStatus.VALIDATED, LifecycleStatus.CANCELLED},
     LifecycleStatus.VALIDATED: {LifecycleStatus.APPROVED, LifecycleStatus.CANCELLED},
-    LifecycleStatus.APPROVED: {LifecycleStatus.SUBMITTING, LifecycleStatus.CANCELLED},
+    LifecycleStatus.APPROVED: {LifecycleStatus.ARMED, LifecycleStatus.CANCELLED},
+    LifecycleStatus.ARMED: {LifecycleStatus.SUBMITTING, LifecycleStatus.CANCELLED},
     LifecycleStatus.SUBMITTING: {
         LifecycleStatus.ACCEPTED, LifecycleStatus.REJECTED, LifecycleStatus.UNKNOWN
     },
@@ -70,8 +72,9 @@ def _utc_now() -> str:
 class SQLiteOrderLedger:
     """SQLite-backed intent ledger with atomic transitions and append-only events.
 
-    This is persistence and bookkeeping only. It never submits, retries, or cancels
-    broker orders. Callers must reconcile UNKNOWN outcomes before any new action.
+    This is persistence and bookkeeping only. It never submits, retries, or
+    cancels broker orders. ARMED means approved and ready, not submitted.
+    Callers must reconcile UNKNOWN outcomes before any new action.
     """
 
     def __init__(self, database_path: str) -> None:
