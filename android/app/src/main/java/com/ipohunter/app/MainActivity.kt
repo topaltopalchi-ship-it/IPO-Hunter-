@@ -562,7 +562,7 @@ private fun csvCell(value: String): String {
 
 @Composable
 private fun SettingsScreen(database: LocalOrderDatabase, portfolioDatabase: LocalPortfolioDatabase) {
-    val drafts = remember(context) { database.getRecentDrafts(limit = 500) }
+    val drafts = remember(database) { database.getRecentDrafts(limit = 500) }
     val armedCount = drafts.count {
         it.status == LocalOrderDatabase.STATUS_LOCAL_ARMED
     }
