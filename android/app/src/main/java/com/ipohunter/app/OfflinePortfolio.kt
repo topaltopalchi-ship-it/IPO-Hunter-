@@ -29,6 +29,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import org.json.JSONArray
+import org.json.JSONObject
 import java.math.BigDecimal
 import java.math.RoundingMode
 
@@ -130,6 +132,81 @@ class LocalPortfolioDatabase(context: Context) :
 
     fun delete(symbol: String): Int =
         writableDatabase.delete("positions", "symbol = ?", arrayOf(symbol.trim().uppercase()))
+
+    fun exportBackupJson(): JSONObject {
+        val array = JSONArray()
+        all().forEach { position ->
+            array.put(JSONObject()
+                .put("symbol", position.symbol)
+                .put("quantity", position.quantity)
+                .put("averageCost", position.averageCost)
+                .put("lastPrice", position.lastPrice)
+                .put("updatedAt", position.updatedAt))
+        }
+        return JSONObject()
+            .put("schemaVersion", PORTFOLIO_BACKUP_VERSION)
+            .put("positions", array)
+    }
+
+    fun validateBackupJson(json: JSONObject): List<LocalPortfolioPosition> {
+        require(json.optInt("schemaVersion", -1) == PORTFOLIO_BACKUP_VERSION) {
+            "Unsupported portfolio backup version"
+        }
+        val array = json.optJSONArray("positions")
+            ?: throw IllegalArgumentException("Portfolio positions are missing")
+        require(array.length() <= MAX_PORTFOLIO_POSITIONS) { "Too many portfolio positions" }
+        val parsed = (0 until array.length()).map { index ->
+            val item = array.getJSONObject(index)
+            val symbol = item.getString("symbol").trim().uppercase()
+            val position = LocalPortfolioPosition(
+                symbol = symbol,
+                quantity = item.getString("quantity"),
+                averageCost = item.getString("averageCost"),
+                lastPrice = item.getString("lastPrice"),
+                updatedAt = item.getLong("updatedAt")
+            )
+            require(symbol.isNotBlank() && symbol.length <= 32)
+            require(position.updatedAt > 0)
+            OfflinePortfolioMath.value(position)
+            position
+        }
+        require(parsed.map { it.symbol }.toSet().size == parsed.size) {
+            "Duplicate portfolio symbols"
+        }
+        return parsed
+    }
+
+    fun restoreBackupJson(json: JSONObject): Int {
+        val parsed = validateBackupJson(json)
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val existing = db.rawQuery("SELECT COUNT(*) FROM positions", null).use {
+                it.moveToFirst()
+                it.getInt(0)
+            }
+            require(existing == 0) { "Portfolio restore requires an empty portfolio" }
+            parsed.forEach { position ->
+                val values = ContentValues().apply {
+                    put("symbol", position.symbol)
+                    put("quantity", position.quantity)
+                    put("average_cost", position.averageCost)
+                    put("last_price", position.lastPrice)
+                    put("updated_at", position.updatedAt)
+                }
+                db.insertOrThrow("positions", null, values)
+            }
+            db.setTransactionSuccessful()
+            return parsed.size
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    companion object {
+        private const val PORTFOLIO_BACKUP_VERSION = 1
+        private const val MAX_PORTFOLIO_POSITIONS = 10_000
+    }
 }
 
 @Composable
