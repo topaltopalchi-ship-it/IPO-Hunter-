@@ -73,6 +73,7 @@ private enum class AppTab(val title: String, val marker: String) {
     HOME("خانه", "⌂"),
     OFFERS("عرضه‌ها", "◈"),
     ANALYSIS("تحلیل بازار", "⌁"),
+    PORTFOLIO("سبد دارایی", "▤"),
     PLANNER("محاسبه خرید", "٪"),
     ORDERS("سفارش‌ها", "≡"),
     SETTINGS("تنظیمات", "⚙")
@@ -84,6 +85,7 @@ private fun IPOHunterApp() {
     var orderRefreshKey by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
     val orderDatabase = remember(context) { LocalOrderDatabase(context) }
+    val portfolioDatabase = remember(context) { LocalPortfolioDatabase(context) }
 
     Scaffold(
         bottomBar = {
@@ -109,6 +111,7 @@ private fun IPOHunterApp() {
                 AppTab.HOME -> HomeScreen()
                 AppTab.OFFERS -> OffersScreen()
                 AppTab.ANALYSIS -> OfflineMarketAnalysisScreen()
+                AppTab.PORTFOLIO -> OfflinePortfolioScreen(portfolioDatabase)
                 AppTab.PLANNER -> OrderPlannerScreen(orderDatabase) { orderRefreshKey++ }
                 AppTab.ORDERS -> OrdersScreen(orderDatabase, orderRefreshKey) { orderRefreshKey++ }
                 AppTab.SETTINGS -> SettingsScreen()
