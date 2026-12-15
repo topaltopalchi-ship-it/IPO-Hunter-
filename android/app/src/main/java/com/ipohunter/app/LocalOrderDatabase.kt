@@ -250,6 +250,29 @@ class LocalOrderDatabase(context: Context) :
      * Exports every local draft and audit event to a versioned JSON backup.
      * The caller is responsible for writing the returned text to a user-selected document.
      */
+    fun isEmpty(): Boolean {
+        val db = readableDatabase
+        val drafts = db.rawQuery("SELECT COUNT(*) FROM $TABLE_DRAFTS", null).use {
+            it.moveToFirst(); it.getInt(0)
+        }
+        val events = db.rawQuery("SELECT COUNT(*) FROM $TABLE_AUDIT", null).use {
+            it.moveToFirst(); it.getInt(0)
+        }
+        return drafts == 0 && events == 0
+    }
+
+    fun clearAll() {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete(TABLE_AUDIT, null, null)
+            db.delete(TABLE_DRAFTS, null, null)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     fun exportBackupJson(): String {
         val root = JSONObject()
             .put("format", BACKUP_FORMAT)
