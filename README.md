@@ -22,7 +22,7 @@ IPO-Hunter is designed to run directly on an Android phone. The product has no a
 - Private on-device SQLite storage for drafts.
 - One-time user confirmation and local `LOCAL_APPROVED` → `LOCAL_ARMED` audit trail.
 - Draft history, deletion confirmation, and CSV text sharing/export.
-- Versioned offline JSON backup and restore, including the full local audit trail; restore is all-or-nothing and only allowed into an empty local database.
+- Unified versioned offline JSON backup and restore for order drafts, the complete audit trail, and portfolio positions; restore requires both local databases to be empty and rolls back both stores if the cross-database restore fails.
 - Offline settings page showing local draft counts and the no-server policy.
 - No Android `INTERNET` permission and no network calls.
 
@@ -63,7 +63,7 @@ Build the Android debug APK through the GitHub Actions workflow `.github/workflo
 - No cloud synchronization; user-controlled JSON backup files can be moved between devices manually.
 - No broker login or live order submission.
 - No guaranteed 300 ms reaction or exchange acceptance time.
-- Android local data can be lost if the app's data is cleared or the app is uninstalled; create and store JSON backups outside the app. CSV is only a spreadsheet export and does not preserve the audit trail.
+- Android local data can be lost if the app's data is cleared or the app is uninstalled; create and store JSON backups outside the app. CSV is only a spreadsheet export and does not preserve the audit trail or portfolio; use the unified JSON backup for complete local recovery.
 - The debug APK is for testing and is not a signed production release.
 
 ## Roadmap
